@@ -13,6 +13,13 @@ console.log("ANTES DE LAS FUNCIONES:", {
 let dashboardAuthorization = "";
 let pendingLogin = null;
 let resolveLogin = null;
+const metricHistory = { cpu: [], memory: [], disk: [] };
+let activeMetric = null;
+const metricDetails = {
+    cpu: { title: "Procesador", unit: "%" },
+    memory: { title: "Memoria RAM", unit: "%" },
+    disk: { title: "Almacenamiento", unit: "%" }
+};
 
 function requestDashboardLogin(errorMessage = "") {
     document.getElementById("login-error").textContent = errorMessage;
@@ -330,9 +337,9 @@ function loadShortcuts() {
             action: "refresh"
         },
         {
-            name: "Documentación de la API",
-            description: "Abrir la documentación técnica del panel.",
-            action: "docs"
+            name: "TeamSpeak",
+            description: "Ver cuántas personas están conectadas.",
+            action: "teamspeak"
         }
     ];
 
@@ -369,9 +376,11 @@ function loadShortcuts() {
                 loadSystemMetrics();
                 loadWidgets();
             });
-        } else {
-            button.textContent = "ABRIR DOCUMENTACIÓN";
-            button.addEventListener("click", () => window.open("/docs", "_blank", "noopener"));
+        } else if (shortcut.action === "teamspeak") {
+            button.textContent = "VER CONECTADOS";
+            button.addEventListener("click", () => {
+                document.querySelector(".teamspeak-card").scrollIntoView({ behavior: "smooth", block: "center" });
+            });
         }
 
         card.appendChild(title);
@@ -407,13 +416,59 @@ function formatUptime(seconds) {
     return days + " d " + hours + " h " + minutes + " min";
 }
 
+function drawLineGraph(svg, points) {
+    if (!svg) return;
+    svg.replaceChildren();
+    const dimensions = svg.viewBox.baseVal;
+    const width = dimensions.width || 300;
+    const height = dimensions.height || 72;
+    const ns = "http://www.w3.org/2000/svg";
+
+    [0.25, 0.5, 0.75].forEach(ratio => {
+        const grid = document.createElementNS(ns, "line");
+        const y = height * ratio;
+        grid.setAttribute("x1", "0");
+        grid.setAttribute("x2", String(width));
+        grid.setAttribute("y1", String(y));
+        grid.setAttribute("y2", String(y));
+        grid.setAttribute("class", "chart-grid");
+        svg.appendChild(grid);
+    });
+
+    if (!points.length) return;
+    const coordinates = points.map((point, index) => {
+        const x = points.length === 1 ? width : index * width / (points.length - 1);
+        const y = height - (Math.max(0, Math.min(100, point.value)) / 100) * (height - 8) - 4;
+        return [x, y];
+    });
+    const pathData = coordinates.map((point, index) =>
+        (index === 0 ? "M" : "L") + point[0].toFixed(1) + " " + point[1].toFixed(1)
+    ).join(" ");
+
+    ["chart-glow", "chart-line"].forEach(className => {
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", pathData);
+        path.setAttribute("class", className);
+        svg.appendChild(path);
+    });
+
+    const current = document.createElementNS(ns, "circle");
+    current.setAttribute("cx", String(coordinates[coordinates.length - 1][0]));
+    current.setAttribute("cy", String(coordinates[coordinates.length - 1][1]));
+    current.setAttribute("r", height > 100 ? "5" : "3");
+    current.setAttribute("class", "chart-current");
+    svg.appendChild(current);
+}
+
 function updateMetric(prefix, percent, detail) {
     const value = document.getElementById(prefix + "-value");
-    const bar = document.getElementById(prefix + "-bar");
     const description = document.getElementById(prefix + "-detail");
     if (value) value.textContent = percent.toFixed(1) + "%";
-    if (bar) bar.style.width = Math.max(0, Math.min(percent, 100)) + "%";
     if (description) description.textContent = detail;
+    const history = metricHistory[prefix];
+    history.push({ time: Date.now(), value: percent });
+    if (history.length > 60) history.shift();
+    drawLineGraph(document.getElementById(prefix + "-chart"), history);
 }
 
 async function loadSystemMetrics() {
@@ -425,12 +480,19 @@ async function loadSystemMetrics() {
         updateMetric("cpu", metrics.cpu_percent, metrics.cpu_count + " núcleos lógicos");
         updateMetric("memory", metrics.memory_percent, formatBytes(metrics.memory_used) + " de " + formatBytes(metrics.memory_total));
         updateMetric("disk", metrics.disk_percent, formatBytes(metrics.disk_used) + " de " + formatBytes(metrics.disk_total));
+        metricDetails.cpu.meta = metrics.cpu_count + " núcleos lógicos";
+        metricDetails.memory.meta = formatBytes(metrics.memory_used) + " usados de " + formatBytes(metrics.memory_total);
+        metricDetails.disk.meta = formatBytes(metrics.disk_used) + " usados de " + formatBytes(metrics.disk_total);
         document.getElementById("hostname-value").textContent = metrics.hostname;
         document.getElementById("uptime-value").textContent = "Tiempo activo: " + formatUptime(metrics.uptime_seconds);
         document.getElementById("load-value").textContent =
             "Carga (1/5/15 min): " + metrics.load_average.map(value => value.toFixed(2)).join(" / ");
         document.getElementById("metrics-updated").textContent =
             "Actualizado " + new Date(metrics.updated_at * 1000).toLocaleTimeString();
+        const detailModal = document.getElementById("metric-detail-modal");
+        if (activeMetric && !detailModal.classList.contains("hidden")) {
+            openMetricDetail(activeMetric);
+        }
         if (connection) document.getElementById("connection-label").textContent = "SISTEMA EN LÍNEA";
         document.body.classList.remove("server-offline");
     } catch (error) {
@@ -438,6 +500,90 @@ async function loadSystemMetrics() {
         document.getElementById("metrics-updated").textContent = error.message;
         document.body.classList.add("server-offline");
     }
+}
+
+function updateClock() {
+    const now = new Date();
+    document.getElementById("clock-time").textContent = now.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+    document.getElementById("clock-date").textContent = now.toLocaleDateString([], {
+        weekday: "long",
+        day: "numeric",
+        month: "long"
+    });
+}
+
+async function loadTeamSpeakStatus() {
+    const card = document.querySelector(".teamspeak-card");
+    try {
+        const response = await apiFetch("/api/teamspeak");
+        if (!response.ok) throw new Error("No se pudo consultar TeamSpeak.");
+        const status = await response.json();
+        if (!status.available) {
+            document.getElementById("teamspeak-count").textContent = "—";
+            document.getElementById("teamspeak-detail").textContent = status.message;
+            document.getElementById("teamspeak-updated").textContent = "";
+            card.classList.add("is-offline");
+            return;
+        }
+
+        document.getElementById("teamspeak-count").textContent =
+            status.clients + (status.clients === 1 ? " conectado" : " conectados");
+        document.getElementById("teamspeak-detail").textContent =
+            status.server_name + (status.max_clients ? " · " + status.max_clients + " plazas" : "");
+        document.getElementById("teamspeak-updated").textContent =
+            "Actualizado " + new Date().toLocaleTimeString();
+        card.classList.remove("is-offline");
+    } catch (error) {
+        document.getElementById("teamspeak-count").textContent = "—";
+        document.getElementById("teamspeak-detail").textContent = error.message;
+        card.classList.add("is-offline");
+    }
+}
+
+function openMetricDetail(metric) {
+    const definition = metricDetails[metric];
+    const points = metricHistory[metric];
+    if (!definition || !points.length) return;
+    activeMetric = metric;
+    const values = points.map(point => point.value);
+    const current = values[values.length - 1];
+    const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+    document.getElementById("detail-title").textContent = definition.title;
+    document.getElementById("detail-summary").textContent =
+        "Uso actual: " + current.toFixed(1) + "% · " + (definition.meta || "") +
+        " · Gráfica de los últimos " + Math.max(1, Math.round(points.length * 2 / 60)) + " min";
+    document.getElementById("detail-min").textContent = "Mínimo: " + Math.min(...values).toFixed(1) + "%";
+    document.getElementById("detail-max").textContent = "Máximo: " + Math.max(...values).toFixed(1) + "%";
+    document.getElementById("detail-average").textContent = "Promedio: " + average.toFixed(1) + "%";
+    drawLineGraph(document.getElementById("detail-chart"), points);
+    document.getElementById("metric-detail-modal").classList.remove("hidden");
+}
+
+function setupMetricDetails() {
+    document.querySelectorAll(".metric-card[data-metric]").forEach(card => {
+        const open = () => openMetricDetail(card.dataset.metric);
+        card.addEventListener("click", open);
+        card.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                open();
+            }
+        });
+    });
+    const modal = document.getElementById("metric-detail-modal");
+    document.getElementById("close-detail-modal").addEventListener("click", () => {
+        modal.classList.add("hidden");
+        activeMetric = null;
+    });
+    modal.addEventListener("click", event => {
+        if (event.target === modal) {
+            modal.classList.add("hidden");
+            activeMetric = null;
+        }
+    });
 }
 
 function formatPorts(ports) {
@@ -554,8 +700,17 @@ document.addEventListener("DOMContentLoaded", () => {
     setupEditMode();
     setupWidgetModal();
     setupDockerModal();
+    setupMetricDetails();
+    const welcome = document.querySelector(".welcome");
+    const shortcuts = document.querySelector(".shortcuts-section");
+    welcome.insertAdjacentElement("afterend", shortcuts);
+
+    updateClock();
+    window.setInterval(updateClock, 1000);
     loadSystemMetrics();
     window.setInterval(loadSystemMetrics, 2000);
+    loadTeamSpeakStatus();
+    window.setInterval(loadTeamSpeakStatus, 15000);
     window.setInterval(() => {
         const dockerModal = document.getElementById("docker-modal");
         if (dockerModal && !dockerModal.classList.contains("hidden")) {

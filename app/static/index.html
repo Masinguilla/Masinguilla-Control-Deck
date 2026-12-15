@@ -66,6 +66,10 @@
         <!-- Acciones y estado del sistema -->
 
         <div class="header-actions">
+            <div class="server-clock" aria-label="Reloj del panel">
+                <strong id="clock-time">--:--</strong>
+                <span id="clock-date">Cargando fecha…</span>
+            </div>
 
             <button
                 id="edit-mode-toggle"
@@ -100,16 +104,14 @@
         --------------------------------------- -->
 
         <section class="welcome">
-
-            <p class="eyebrow">
-                PERSONAL COMMAND CENTER
-            </p>
-
-            <h2>Bienvenido de nuevo.</h2>
-
-            <p>
-                Tu centro de control tecnológico.
-            </p>
+            <div class="welcome-copy">
+                <p class="eyebrow">PERSONAL COMMAND CENTER</p>
+                <h2>Bienvenido de nuevo.</h2>
+                <p>Tu centro de control tecnológico.</p>
+            </div>
+            <figure class="corner-photo-frame">
+                <img src="/images/cumpleanos.png" alt="Foto de celebración junto a la piscina">
+            </figure>
 
         </section>
 
@@ -125,22 +127,22 @@
                 <span id="metrics-updated">Conectando…</span>
             </div>
             <div class="monitoring-grid">
-                <article class="panel metric-card">
+                <article class="panel metric-card" data-metric="cpu" role="button" tabindex="0" aria-label="Ver detalles del procesador">
                     <span class="panel-label">PROCESADOR</span>
                     <h3 id="cpu-value">--%</h3>
-                    <div class="metric-track"><span id="cpu-bar"></span></div>
+                    <svg class="sparkline" id="cpu-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
                     <p id="cpu-detail">Esperando datos…</p>
                 </article>
-                <article class="panel metric-card">
+                <article class="panel metric-card" data-metric="memory" role="button" tabindex="0" aria-label="Ver detalles de memoria RAM">
                     <span class="panel-label">MEMORIA RAM</span>
                     <h3 id="memory-value">--%</h3>
-                    <div class="metric-track"><span id="memory-bar"></span></div>
+                    <svg class="sparkline" id="memory-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
                     <p id="memory-detail">Esperando datos…</p>
                 </article>
-                <article class="panel metric-card">
+                <article class="panel metric-card" data-metric="disk" role="button" tabindex="0" aria-label="Ver detalles de almacenamiento">
                     <span class="panel-label">ALMACENAMIENTO</span>
                     <h3 id="disk-value">--%</h3>
-                    <div class="metric-track"><span id="disk-bar"></span></div>
+                    <svg class="sparkline" id="disk-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
                     <p id="disk-detail">Esperando datos…</p>
                 </article>
                 <article class="panel metric-card">
@@ -149,8 +151,33 @@
                     <p id="uptime-value">Tiempo activo: esperando datos…</p>
                     <p id="load-value">Carga: esperando datos…</p>
                 </article>
+                <article class="panel metric-card teamspeak-card">
+                    <span class="panel-label">TEAMSPEAK 3</span>
+                    <h3 id="teamspeak-count">--</h3>
+                    <p id="teamspeak-detail">Esperando conexión…</p>
+                    <span id="teamspeak-updated"></span>
+                </article>
             </div>
         </section>
+
+        <div id="metric-detail-modal" class="detail-modal hidden">
+            <section class="detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+                <header class="detail-modal-header">
+                    <div>
+                        <p class="eyebrow">HISTORIAL DEL SERVIDOR</p>
+                        <h2 id="detail-title">Uso del recurso</h2>
+                    </div>
+                    <button id="close-detail-modal" type="button" aria-label="Cerrar detalle">×</button>
+                </header>
+                <p id="detail-summary" class="detail-summary"></p>
+                <svg id="detail-chart" class="detail-chart" viewBox="0 0 720 240" preserveAspectRatio="none" aria-label="Gráfica histórica"></svg>
+                <div class="detail-range">
+                    <span id="detail-min">Mínimo: --</span>
+                    <span id="detail-max">Máximo: --</span>
+                    <span id="detail-average">Promedio: --</span>
+                </div>
+            </section>
+        </div>
 
         <section class="widgets-section">
 

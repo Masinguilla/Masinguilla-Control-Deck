@@ -153,6 +153,83 @@ def control_docker_container(container_id: str, action: str):
         client.close()
 
 
+def _read_ts3_response(stream):
+    lines = []
+    while True:
+        raw_line = stream.readline()
+        if not raw_line:
+            raise RuntimeError("TeamSpeak cerró la conexión de consulta.")
+        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+        if line.startswith("error id="):
+            if not line.startswith("error id=0 "):
+                raise RuntimeError("El servidor de consulta rechazó el comando.")
+            return "\n".join(lines)
+        lines.append(line)
+
+
+def _ts3_escape(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\")
+        .replace(" ", "\\s")
+        .replace("|", "\\p")
+        .replace("/", "\\/")
+    )
+
+
+@app.get("/api/teamspeak", dependencies=[Depends(require_dashboard_login)])
+def get_teamspeak_status():
+    host = os.getenv("TEAMSPEAK_QUERY_HOST", "127.0.0.1")
+    port = int(os.getenv("TEAMSPEAK_QUERY_PORT", "10011"))
+    username = os.getenv("TEAMSPEAK_QUERY_USER")
+    password = os.getenv("TEAMSPEAK_QUERY_PASSWORD")
+    server_id = os.getenv("TEAMSPEAK_VIRTUAL_SERVER_ID", "1")
+    if not username or not password:
+        return {"available": False, "message": "Falta configurar la cuenta ServerQuery."}
+
+    try:
+        with socket.create_connection((host, port), timeout=3) as connection:
+            connection.settimeout(3)
+            stream = connection.makefile("rwb")
+            _read_ts3_response(stream)
+
+            stream.write(
+                ("login " + _ts3_escape(username) + " " + _ts3_escape(password) + "\n").encode("utf-8")
+            )
+            stream.flush()
+            _read_ts3_response(stream)
+
+            stream.write(("use sid=" + server_id + "\n").encode("ascii"))
+            stream.flush()
+            _read_ts3_response(stream)
+
+            stream.write(b"clientlist\n")
+            stream.flush()
+            client_response = _read_ts3_response(stream)
+
+            stream.write(b"serverinfo\n")
+            stream.flush()
+            server_response = _read_ts3_response(stream)
+            stream.write(b"quit\n")
+            stream.flush()
+            stream.close()
+
+        client_records = client_response.split("|") if client_response else []
+        user_count = sum("client_type=0" in record for record in client_records)
+        server_info = {}
+        for item in server_response.replace("\n", " ").split():
+            if "=" in item:
+                key, value = item.split("=", 1)
+                server_info[key] = value
+        return {
+            "available": True,
+            "clients": user_count,
+            "max_clients": int(server_info.get("virtualserver_maxclients", "0")),
+            "server_name": server_info.get("virtualserver_name", "TeamSpeak 3"),
+        }
+    except (OSError, RuntimeError, ValueError) as error:
+        return {"available": False, "message": f"No se pudo consultar TeamSpeak: {error}"}
+
+
 # ----------------------------
 # 4. API DE WIDGETS
 # ----------------------------

@@ -64,6 +64,34 @@ El navegador mostrará el formulario de inicio de sesión del panel.
 
 - CPU, memoria, almacenamiento, carga y tiempo activo, actualizados cada dos segundos.
 - Lista de contenedores Docker y acciones para iniciar, detener y reiniciar.
-- Accesos directos a Docker, actualización del panel y documentación de la API.
+- Gráficas con historial reciente para CPU, memoria y almacenamiento; toca una tarjeta para ampliar.
+- Reloj, contador de TeamSpeak 3 y accesos directos compactos.
+
+## TeamSpeak 3
+
+El servidor debe tener ServerQuery habilitado y accesible desde el panel. El puerto TCP predeterminado de ServerQuery raw es 10011; puede cambiarse en la configuración de TeamSpeak. Crea o usa una cuenta ServerQuery con permiso para consultar clientes. No compartas su contraseña.
+
+Antes de iniciar Uvicorn, añade estas variables en la misma terminal:
+
+```bash
+export TEAMSPEAK_QUERY_HOST=127.0.0.1
+export TEAMSPEAK_QUERY_PORT=10011
+export TEAMSPEAK_QUERY_USER=serveradmin
+export TEAMSPEAK_VIRTUAL_SERVER_ID=1
+read -r -s -p "Contraseña de ServerQuery: " TEAMSPEAK_QUERY_PASSWORD
+echo
+export TEAMSPEAK_QUERY_PASSWORD
+```
+
+Si TeamSpeak corre en Docker, el puerto ServerQuery debe estar publicado en el host para que el panel pueda alcanzarlo.
+
+## Foto del panel
+
+La foto se mantiene fuera del repositorio público. Después de clonar y actualizar el proyecto en Ubuntu, crea la carpeta y copia el archivo desde PowerShell en el PC:
+
+```powershell
+ssh administrador@192.168.1.8 "mkdir -p ~/Masinguilla-Control-Deck/app/static/images"
+scp C:\Users\LENOVO\Documents\Masinguilla-Control-Deck\app\static\images\cumpleanos.png administrador@192.168.1.8:~/Masinguilla-Control-Deck/app/static/images/
+```
 
 El panel debe mantenerse dentro de la red local. No configures el router para exponer el puerto 8000 a Internet; esta instalación inicial no configura HTTPS.
