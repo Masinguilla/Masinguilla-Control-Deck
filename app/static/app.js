@@ -1,5 +1,21 @@
+
+/* ==========================================
+   MASINGUILLA CONTROL DECK
+   JAVASCRIPT PRINCIPAL
+========================================== */
+
+
+/* ==========================================
+   1. CARGAR WIDGETS
+========================================== */
+
 async function loadWidgets() {
     const container = document.getElementById("widgets-container");
+
+    if (!container) {
+        console.error("No se encontró widgets-container");
+        return;
+    }
 
     try {
         const response = await fetch("/api/widgets");
@@ -22,18 +38,18 @@ async function loadWidgets() {
 
             const card = document.createElement("article");
             card.className = "widget-card";
+
             // Aplicar color personalizado
-let widgetConfig = {};
+            let widgetConfig = {};
 
-try {
-    widgetConfig = JSON.parse(widget.config || "{}");
-} catch (error) {
-    console.error("Error al leer la configuración:", error);
-}
+            try {
+                widgetConfig = JSON.parse(widget.config || "{}");
+            } catch (error) {
+                console.error("Error al leer la configuración:", error);
+            }
 
-const widgetColor = widgetConfig.color || "#36cfff";
-
-card.style.setProperty("--widget-color", widgetColor);
+            const widgetColor = widgetConfig.color || "#36cfff";
+            card.style.setProperty("--widget-color", widgetColor);
 
             const title = document.createElement("h3");
             title.textContent = widget.name;
@@ -44,164 +60,203 @@ card.style.setProperty("--widget-color", widgetColor);
             const page = document.createElement("span");
             page.textContent = "Página: " + widget.page;
 
-           card.appendChild(title);
-        card.appendChild(type);
-        card.appendChild(page);
-        // Botón para editar el widget
-const editWidgetButton = document.createElement("button");
-editWidgetButton.className = "edit-widget-button";
-editWidgetButton.textContent = "EDITAR";
+            card.appendChild(title);
+            card.appendChild(type);
+            card.appendChild(page);
 
-editWidgetButton.addEventListener("click", async () => {
-    const newName = prompt("Nuevo nombre del widget:", widget.name);
+            // Botón EDITAR
+            const editWidgetButton = document.createElement("button");
+            editWidgetButton.className = "edit-widget-button";
+            editWidgetButton.textContent = "EDITAR";
 
-    if (newName === null || newName.trim() === "") return;
+            editWidgetButton.addEventListener("click", async () => {
+                const newName = prompt(
+                    "Nuevo nombre del widget:",
+                    widget.name
+                );
 
-    try {
-        const response = await fetch(`/api/widgets/${widget.id}`, {
-            method: "PATCH",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                name: newName.trim()
-            })
+                if (newName === null || newName.trim() === "") return;
+
+                try {
+                    const response = await fetch(`/api/widgets/${widget.id}`, {
+                        method: "PATCH",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            name: newName.trim()
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error("No se pudo editar el widget.");
+                    }
+
+                    await loadWidgets();
+
+                } catch (error) {
+                    alert(error.message);
+                }
+            });
+
+            card.appendChild(editWidgetButton);
+
+            // Botón ELIMINAR
+            const deleteButton = document.createElement("button");
+            deleteButton.className = "delete-widget-button";
+            deleteButton.textContent = "ELIMINAR";
+
+            deleteButton.addEventListener("click", async () => {
+                const confirmDelete = confirm(
+                    "¿Seguro que quieres eliminar " + widget.name + "?"
+                );
+
+                if (!confirmDelete) return;
+
+                try {
+                    const response = await fetch(`/api/widgets/${widget.id}`, {
+                        method: "DELETE"
+                    });
+
+                    if (!response.ok) {
+                        throw new Error("No se pudo eliminar el widget.");
+                    }
+
+                    await loadWidgets();
+
+                } catch (error) {
+                    alert(error.message);
+                }
+            });
+
+            card.appendChild(deleteButton);
+            container.appendChild(card);
         });
 
-        if (!response.ok) {
-            throw new Error("No se pudo editar el widget.");
-        }
-
-        await loadWidgets();
-
     } catch (error) {
-        alert(error.message);
-    }
-});
-
-card.appendChild(editWidgetButton);
-
-// Botón para eliminar widget
-const deleteButton = document.createElement("button");
-deleteButton.className = "delete-widget-button";
-deleteButton.textContent = "ELIMINAR";
-
-deleteButton.addEventListener("click", async () => {
-    const confirmDelete = confirm(
-        "¿Seguro que quieres eliminar " + widget.name + "?"
-    );
-
-    if (!confirmDelete) return;
-
-    try {
-        const response = await fetch(`/api/widgets/${widget.id}`, {
-            method: "DELETE"
-        });
-
-        if (!response.ok) {
-            throw new Error("No se pudo eliminar el widget.");
-        }
-
-        await loadWidgets();
-
-    } catch (error) {
-        alert(error.message);
-    }
-});
-
-card.appendChild(deleteButton);
-container.appendChild(card);
-        });
-
-    } catch (error) {
-        console.error("Error:", error);
+        console.error("Error al cargar widgets:", error);
         container.innerHTML = "<p>No se pudieron cargar los widgets.</p>";
     }
 }
 
-document.addEventListener("DOMContentLoaded", loadWidgets);
-// Control del modo edición
-const editButton = document.getElementById("edit-mode-toggle");
 
-editButton.addEventListener("click", () => {
-    document.body.classList.toggle("edit-mode");
+/* ==========================================
+   2. MODO EDICIÓN
+========================================== */
 
-    const editing = document.body.classList.contains("edit-mode");
+function setupEditMode() {
+    const editButton = document.getElementById("edit-mode-toggle");
 
-    editButton.textContent = editing
-        ? "✓ SALIR DE EDICIÓN"
-        : "✎ MODO EDICIÓN";
-});
-// Ventana para añadir widgets
+    if (!editButton) return;
 
-const addWidgetButton = document.getElementById("add-widget-button");
-const widgetModal = document.getElementById("widget-modal");
-const cancelWidgetButton = document.getElementById("cancel-widget");
+    editButton.addEventListener("click", () => {
+        document.body.classList.toggle("edit-mode");
 
-addWidgetButton.addEventListener("click", () => {
-    widgetModal.classList.remove("hidden");
-});
+        const editing = document.body.classList.contains("edit-mode");
 
-cancelWidgetButton.addEventListener("click", () => {
-    widgetModal.classList.add("hidden");
-});
-// Guardar un nuevo widget en SQLite
+        editButton.textContent = editing
+            ? "✓ SALIR DE EDICIÓN"
+            : "✎ MODO EDICIÓN";
+    });
+}
 
-const saveWidgetButton = document.getElementById("save-widget");
-const widgetNameInput = document.getElementById("widget-name");
-const widgetTypeSelect = document.getElementById("widget-type");
-const widgetColorInput = document.getElementById("widget-color");
 
-saveWidgetButton.addEventListener("click", async () => {
-    const name = widgetNameInput.value.trim();
-    const type = widgetTypeSelect.value;
+/* ==========================================
+   3. VENTANA PARA AÑADIR WIDGETS
+========================================== */
 
-    if (!name) {
-        alert("Escribe un nombre para el widget.");
+function setupWidgetModal() {
+    const addWidgetButton = document.getElementById("add-widget-button");
+    const widgetModal = document.getElementById("widget-modal");
+    const cancelWidgetButton = document.getElementById("cancel-widget");
+
+    const saveWidgetButton = document.getElementById("save-widget");
+    const widgetNameInput = document.getElementById("widget-name");
+    const widgetTypeSelect = document.getElementById("widget-type");
+    const widgetColorInput = document.getElementById("widget-color");
+
+    if (
+        !addWidgetButton ||
+        !widgetModal ||
+        !cancelWidgetButton ||
+        !saveWidgetButton ||
+        !widgetNameInput ||
+        !widgetTypeSelect ||
+        !widgetColorInput
+    ) {
+        console.error("Faltan elementos del formulario de widgets.");
         return;
     }
 
-    try {
-        const response = await fetch("/api/widgets", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                name: name,
-                widget_type: type,
-                page: "Inicio",
-                position: 0,
-                width: 2,
-                height: 1,
-                visible: true,
-                enabled: true,
-               config: JSON.stringify({
-    color: widgetColorInput.value
-})
-            })
-        });
+    addWidgetButton.addEventListener("click", () => {
+        widgetModal.classList.remove("hidden");
+    });
 
-        if (!response.ok) {
-            throw new Error("No se pudo guardar el widget.");
+    cancelWidgetButton.addEventListener("click", () => {
+        widgetModal.classList.add("hidden");
+    });
+
+    saveWidgetButton.addEventListener("click", async () => {
+        const name = widgetNameInput.value.trim();
+        const type = widgetTypeSelect.value;
+
+        if (!name) {
+            alert("Escribe un nombre para el widget.");
+            return;
         }
 
-        alert("¡Widget creado correctamente!");
+        try {
+            const response = await fetch("/api/widgets", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    name: name,
+                    widget_type: type,
+                    page: "Inicio",
+                    position: 0,
+                    width: 2,
+                    height: 1,
+                    visible: true,
+                    enabled: true,
+                    config: JSON.stringify({
+                        color: widgetColorInput.value
+                    })
+                })
+            });
 
-        widgetModal.classList.add("hidden");
-        widgetNameInput.value = "";
+            if (!response.ok) {
+                throw new Error("No se pudo guardar el widget.");
+            }
 
-        await loadWidgets();
+            alert("¡Widget creado correctamente!");
 
-    } catch (error) {
-        alert(error.message);
-        console.error(error);
-    }
-});
-// CENTRO DE OPERACIONES
+            widgetModal.classList.add("hidden");
+            widgetNameInput.value = "";
+            widgetColorInput.value = "#36cfff";
+
+            await loadWidgets();
+
+        } catch (error) {
+            alert(error.message);
+            console.error(error);
+        }
+    });
+}
+
+
+/* ==========================================
+   4. CENTRO DE OPERACIONES
+========================================== */
 
 function loadShortcuts() {
     const container = document.getElementById("shortcuts-container");
+
+    if (!container) {
+        console.error("No se encontró shortcuts-container");
+        return;
+    }
 
     const shortcuts = [
         {
@@ -239,8 +294,13 @@ function loadShortcuts() {
             button.style.opacity = "1";
 
             button.addEventListener("click", () => {
-                document.getElementById("docker-modal")
-                    .classList.remove("hidden");
+                const dockerModal = document.getElementById("docker-modal");
+
+                if (dockerModal) {
+                    dockerModal.classList.remove("hidden");
+                } else {
+                    console.error("No se encontró docker-modal");
+                }
             });
 
         } else {
@@ -254,14 +314,41 @@ function loadShortcuts() {
 
         container.appendChild(card);
     });
+
+    console.log("Accesos directos cargados correctamente.");
 }
-document.addEventListener("DOMContentLoaded", loadShortcuts);
-// ADMINISTRACIÓN DOCKER
 
-const dockerModal = document.getElementById("docker-modal");
-const closeDockerModal = document.getElementById("close-docker-modal");
 
-closeDockerModal.addEventListener("click", () => {
-    dockerModal.classList.add("hidden");
+/* ==========================================
+   5. CERRAR VENTANA DOCKER
+========================================== */
+
+function setupDockerModal() {
+    const dockerModal = document.getElementById("docker-modal");
+    const closeDockerModal = document.getElementById("close-docker-modal");
+
+    if (!dockerModal || !closeDockerModal) {
+        console.error("No se encontró la ventana o el botón de cierre Docker.");
+        return;
+    }
+
+    closeDockerModal.addEventListener("click", () => {
+        dockerModal.classList.add("hidden");
+    });
+}
+
+
+/* ==========================================
+   6. INICIAR APLICACIÓN
+========================================== */
+
+document.addEventListener("DOMContentLoaded", () => {
+    console.log("Masinguilla Control Deck iniciado.");
+
+    loadWidgets();
+    loadShortcuts();
+
+    setupEditMode();
+    setupWidgetModal();
+    setupDockerModal();
 });
-
