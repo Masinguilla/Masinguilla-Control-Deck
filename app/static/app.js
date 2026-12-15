@@ -504,15 +504,19 @@ async function loadSystemMetrics() {
 
 function updateClock() {
     const now = new Date();
-    document.getElementById("clock-time").textContent = now.toLocaleTimeString([], {
+    const timeText = now.toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit"
     });
-    document.getElementById("clock-date").textContent = now.toLocaleDateString([], {
+    const dateText = now.toLocaleDateString([], {
         weekday: "long",
         day: "numeric",
         month: "long"
     });
+    document.getElementById("clock-time").textContent = timeText;
+    document.getElementById("clock-date").textContent = dateText;
+    document.getElementById("widget-clock-time").textContent = timeText;
+    document.getElementById("widget-clock-date").textContent = dateText;
 }
 
 async function loadTeamSpeakStatus() {
@@ -525,6 +529,8 @@ async function loadTeamSpeakStatus() {
             document.getElementById("teamspeak-count").textContent = "—";
             document.getElementById("teamspeak-detail").textContent = status.message;
             document.getElementById("teamspeak-updated").textContent = "";
+            document.getElementById("smart-teamspeak-count").textContent = "—";
+            document.getElementById("smart-teamspeak-detail").textContent = status.message;
             card.classList.add("is-offline");
             return;
         }
@@ -535,12 +541,206 @@ async function loadTeamSpeakStatus() {
             status.server_name + (status.max_clients ? " · " + status.max_clients + " plazas" : "");
         document.getElementById("teamspeak-updated").textContent =
             "Actualizado " + new Date().toLocaleTimeString();
+        document.getElementById("smart-teamspeak-count").textContent = status.clients;
+        document.getElementById("smart-teamspeak-detail").textContent = status.server_name;
         card.classList.remove("is-offline");
     } catch (error) {
         document.getElementById("teamspeak-count").textContent = "—";
         document.getElementById("teamspeak-detail").textContent = error.message;
+        document.getElementById("smart-teamspeak-count").textContent = "—";
+        document.getElementById("smart-teamspeak-detail").textContent = error.message;
         card.classList.add("is-offline");
     }
+}
+
+const smartWidgets = [
+    ["clock", "Hora"], ["tasks", "Tareas"], ["weather", "Clima"],
+    ["alerts", "Alertas"], ["stopwatch", "Cronómetro"], ["timer", "Temporizador"],
+    ["homeassistant", "Home Assistant"], ["teamspeak", "TeamSpeak"],
+    ["dockerstacks", "Stacks Docker"], ["tailscale", "Dispositivos Tailscale"]
+];
+const widgetVisibilityKey = "masinguilla-widget-visibility";
+
+function setupPagesAndWidgetCatalog() {
+    const pageButtons = [...document.querySelectorAll("[data-page-target]")];
+    function selectPage(page) {
+        document.querySelectorAll("[data-view]").forEach(view => {
+            view.classList.toggle("hidden", view.dataset.view !== page);
+        });
+        pageButtons.forEach(button => button.classList.toggle("active", button.dataset.pageTarget === page));
+        if (page === "docker") loadStacks();
+        if (page === "network") loadTailscale();
+        if (page === "homeassistant") loadHomeAssistant();
+    }
+    pageButtons.forEach(button => button.addEventListener("click", () => selectPage(button.dataset.pageTarget)));
+    document.querySelectorAll("[data-open-page]").forEach(button => button.addEventListener("click", () => selectPage(button.dataset.openPage)));
+
+    let visibility = {};
+    try { visibility = JSON.parse(localStorage.getItem(widgetVisibilityKey) || "{}"); } catch (_) { visibility = {}; }
+    function applyVisibility() {
+        document.querySelectorAll("[data-widget-id]").forEach(node => {
+            const id = node.dataset.widgetId;
+            node.classList.toggle("widget-disabled", visibility[id] === false);
+        });
+    }
+    applyVisibility();
+    const openButton = document.getElementById("widget-catalog-button");
+    openButton.addEventListener("click", () => {
+        const modal = document.getElementById("widget-picker-modal");
+        const list = document.getElementById("widget-picker-list");
+        list.replaceChildren();
+        smartWidgets.forEach(([id, title]) => {
+            const label = document.createElement("label");
+            label.className = "widget-picker-option";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = visibility[id] !== false;
+            checkbox.addEventListener("change", () => {
+                visibility[id] = checkbox.checked;
+                localStorage.setItem(widgetVisibilityKey, JSON.stringify(visibility));
+                applyVisibility();
+            });
+            const text = document.createElement("span");
+            text.textContent = title;
+            label.append(checkbox, text);
+            list.appendChild(label);
+        });
+        modal.classList.remove("hidden");
+    });
+    document.getElementById("close-widget-picker").addEventListener("click", () => {
+        document.getElementById("widget-picker-modal").classList.add("hidden");
+    });
+}
+
+async function loadTasks() {
+    const list = document.getElementById("task-list");
+    try {
+        const response = await apiFetch("/api/tasks");
+        if (!response.ok) throw new Error("No se pudieron cargar las tareas.");
+        const tasks = await response.json();
+        list.replaceChildren();
+        if (!tasks.length) { list.innerHTML = '<li class="muted">No tienes tareas pendientes.</li>'; return; }
+        tasks.forEach(task => {
+            const row = document.createElement("li");
+            row.className = task.completed ? "task-completed" : "";
+            const check = document.createElement("input");
+            check.type = "checkbox"; check.checked = task.completed; check.setAttribute("aria-label", "Marcar tarea");
+            check.addEventListener("change", async () => {
+                await apiFetch(`/api/tasks/${task.id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({completed: check.checked}) });
+                loadTasks();
+            });
+            const title = document.createElement("span"); title.textContent = task.title;
+            const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", "Eliminar tarea");
+            remove.addEventListener("click", async () => { await apiFetch(`/api/tasks/${task.id}`, {method:"DELETE"}); loadTasks(); });
+            row.append(check, title, remove); list.appendChild(row);
+        });
+    } catch (error) { list.innerHTML = ""; const li = document.createElement("li"); li.className="muted"; li.textContent=error.message; list.appendChild(li); }
+}
+
+function setupTasks() {
+    document.getElementById("task-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const input = document.getElementById("task-input");
+        const title = input.value.trim(); if (!title) return;
+        const response = await apiFetch("/api/tasks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({title})});
+        if (!response.ok) { alert("No se pudo guardar la tarea."); return; }
+        input.value = ""; loadTasks();
+    });
+    loadTasks();
+}
+
+const weatherDescriptions = {0:"Despejado",1:"Mayormente despejado",2:"Parcialmente nublado",3:"Nublado",45:"Niebla",48:"Niebla",51:"Llovizna",53:"Llovizna",55:"Llovizna intensa",61:"Lluvia ligera",63:"Lluvia",65:"Lluvia fuerte",71:"Nieve",80:"Chubascos",81:"Chubascos",82:"Chubascos fuertes",95:"Tormenta",96:"Tormenta con granizo",99:"Tormenta intensa"};
+async function loadWeather() {
+    const city = localStorage.getItem("masinguilla-weather-city") || "";
+    const input = document.getElementById("weather-city");
+    if (city && !input.value) input.value = city;
+    const content = document.getElementById("weather-content");
+    if (!city) { content.innerHTML = "<strong>—°</strong><span>Escribe tu ciudad para empezar</span>"; return; }
+    try {
+        const response = await apiFetch("/api/weather?city=" + encodeURIComponent(city));
+        const data = await response.json(); if (!response.ok) throw new Error(data.detail || "No se pudo consultar el clima.");
+        const current = data.current;
+        content.replaceChildren();
+        const temp = document.createElement("strong"); temp.textContent = Math.round(current.temperature_2m) + "°";
+        const desc = document.createElement("span"); desc.textContent = `${data.city}, ${data.country} · ${weatherDescriptions[current.weather_code] || "Condición actual"}`;
+        content.append(temp, desc);
+        document.getElementById("weather-extra").textContent = `Sensación ${Math.round(current.apparent_temperature)}° · Humedad ${current.relative_humidity_2m}% · Viento ${Math.round(current.wind_speed_10m)} km/h`;
+    } catch (error) { content.innerHTML = ""; const message=document.createElement("span"); message.textContent=error.message; content.appendChild(message); }
+}
+function setupWeather() {
+    document.getElementById("weather-save-city").addEventListener("click", () => { const city=document.getElementById("weather-city").value.trim(); if (!city) return; localStorage.setItem("masinguilla-weather-city", city); loadWeather(); });
+    document.getElementById("weather-city").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); document.getElementById("weather-save-city").click(); } });
+    loadWeather(); window.setInterval(loadWeather, 15 * 60 * 1000);
+}
+
+async function loadAlerts() {
+    const list=document.getElementById("alert-list");
+    try {
+        const response=await apiFetch("/api/alerts"); if (!response.ok) throw new Error("No se pudo comprobar el estado.");
+        const data=await response.json();
+        document.getElementById("alert-count").textContent=data.count ? `${data.count} alerta${data.count===1?"":"s"}` : "Todo en orden";
+        list.replaceChildren();
+        if (!data.alerts.length) { const li=document.createElement("li"); li.className="muted"; li.textContent="Servidor y contenedores estables"; list.appendChild(li); return; }
+        data.alerts.forEach(alert => { const li=document.createElement("li"); li.className="alert-item " + alert.level; const title=document.createElement("strong"); title.textContent=alert.title; const detail=document.createElement("span"); detail.textContent=alert.detail; li.append(title,detail); list.appendChild(li); });
+    } catch (error) { list.innerHTML=""; const li=document.createElement("li"); li.className="muted"; li.textContent=error.message; list.appendChild(li); }
+}
+
+async function loadHomeAssistant() {
+    try {
+        const response=await apiFetch("/api/homeassistant"); const data=await response.json();
+        const summary=document.getElementById("ha-summary"), status=document.getElementById("ha-page-status"), stats=document.getElementById("ha-stats");
+        if (!data.configured || data.available === false) { summary.textContent=data.message; status.textContent=data.message; stats.replaceChildren(); return; }
+        summary.textContent=`${data.entities} entidades · ${data.lights.on} luces encendidas`;
+        status.textContent="Conectado"; stats.textContent=`${data.entities} entidades · ${data.lights.on}/${data.lights.total} luces encendidas · ${data.switches.on}/${data.switches.total} interruptores activos · ${data.unavailable} no disponibles`;
+        ["ha-open-link","ha-page-link"].forEach(id => { const link=document.getElementById(id); link.href=data.url; link.classList.remove("hidden"); });
+    } catch (error) { document.getElementById("ha-summary").textContent=error.message; document.getElementById("ha-page-status").textContent=error.message; }
+}
+
+async function loadStacks() {
+    const grid=document.getElementById("stack-grid");
+    try {
+        const response=await apiFetch("/api/docker/stacks"); const stacks=await response.json(); if (!response.ok) throw new Error(stacks.detail || "No se pudieron cargar los stacks.");
+        const total=stacks.reduce((sum,stack)=>sum+stack.total,0), running=stacks.reduce((sum,stack)=>sum+stack.running,0);
+        document.getElementById("stack-widget-summary").textContent=`${stacks.length} stacks · ${running}/${total} contenedores activos`;
+        grid.replaceChildren(); if (!stacks.length) { grid.textContent="No hay proyectos Docker detectados."; return; }
+        stacks.forEach(stack => {
+            const card=document.createElement("article"); card.className="stack-card";
+            const heading=document.createElement("div"); heading.className="stack-heading";
+            const name=document.createElement("h3"); name.textContent=stack.name;
+            const summary=document.createElement("span"); summary.textContent=`${stack.running}/${stack.total} activos`;
+            heading.append(name,summary); card.appendChild(heading);
+            stack.containers.forEach(item => { const line=document.createElement("div"); line.className="stack-service"; const label=document.createElement("span"); label.textContent=item.service || item.name; const state=document.createElement("span"); state.className=item.state==="running"?"state-running":"state-stopped"; state.textContent=item.state; line.append(label,state); card.appendChild(line); });
+            grid.appendChild(card);
+        });
+    } catch(error) { grid.textContent=error.message; document.getElementById("stack-widget-summary").textContent=error.message; }
+}
+
+async function loadTailscale() {
+    const list=document.getElementById("tailscale-list"), summary=document.getElementById("tailscale-summary");
+    try {
+        const response=await apiFetch("/api/tailscale"); const data=await response.json();
+        if (!data.available) { summary.textContent=data.message; document.getElementById("tailscale-widget-summary").textContent=data.message; return; }
+        summary.textContent=`${data.online} conectados de ${data.total} equipos · servidor ${data.self}`; list.replaceChildren();
+        document.getElementById("tailscale-widget-summary").textContent=`${data.online} de ${data.total} equipos conectados`;
+        data.devices.forEach(device => { const card=document.createElement("article"); card.className="device-card"; const name=document.createElement("h3"); name.textContent=device.name; const detail=document.createElement("p"); detail.textContent=[device.user,device.os,device.ips.join(" · ")].filter(Boolean).join(" · "); const state=document.createElement("span"); state.className=device.online?"state-running":"state-stopped"; state.textContent=device.online?"En línea":"Desconectado"; card.append(name,detail,state); list.appendChild(card); });
+    } catch(error) { summary.textContent=error.message; }
+}
+
+function setupTimers() {
+    let watchStart=Number(localStorage.getItem("masinguilla-watch-start")||0), watchElapsed=Number(localStorage.getItem("masinguilla-watch-elapsed")||0);
+    let watchRunning=!!watchStart;
+    document.getElementById("stopwatch-toggle").textContent=watchRunning?"Pausar":"Iniciar";
+    const formatWatch=ms=>{const tenths=Math.floor(ms/100);return `${String(Math.floor(tenths/600)).padStart(2,"0")}:${String(Math.floor(tenths/10)%60).padStart(2,"0")}.${tenths%10}`;};
+    const renderWatch=()=>document.getElementById("stopwatch-display").textContent=formatWatch(watchElapsed+(watchRunning?Date.now()-watchStart:0));
+    document.getElementById("stopwatch-toggle").addEventListener("click", event=>{ if(watchRunning){watchElapsed+=Date.now()-watchStart;watchStart=0;watchRunning=false;}else{watchStart=Date.now();watchRunning=true;} localStorage.setItem("masinguilla-watch-start",String(watchStart));localStorage.setItem("masinguilla-watch-elapsed",String(watchElapsed));event.currentTarget.textContent=watchRunning?"Pausar":"Continuar";renderWatch(); });
+    document.getElementById("stopwatch-reset").addEventListener("click",()=>{watchStart=0;watchElapsed=0;watchRunning=false;localStorage.removeItem("masinguilla-watch-start");localStorage.setItem("masinguilla-watch-elapsed","0");document.getElementById("stopwatch-toggle").textContent="Iniciar";renderWatch();});
+    const timerInput=document.getElementById("timer-minutes"), timerDisplay=document.getElementById("timer-display");
+    let endAt=Number(localStorage.getItem("masinguilla-timer-end")||0), remaining=Number(localStorage.getItem("masinguilla-timer-remaining")||0);
+    document.getElementById("timer-toggle").textContent=endAt?"Pausar":(remaining?"Continuar":"Iniciar");
+    const renderTimer=()=>{let seconds=endAt?Math.max(0,Math.ceil((endAt-Date.now())/1000)):remaining||Number(timerInput.value||5)*60;timerDisplay.textContent=`${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;if(endAt&&seconds===0){endAt=0;remaining=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining","0");document.getElementById("timer-toggle").textContent="Iniciar";timerDisplay.classList.add("timer-finished");}}
+    document.getElementById("timer-toggle").addEventListener("click",event=>{if(endAt){remaining=Math.max(0,Math.ceil((endAt-Date.now())/1000));endAt=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining",String(remaining));event.currentTarget.textContent="Continuar";}else{if(!remaining)remaining=Math.max(1,Number(timerInput.value)||1)*60;endAt=Date.now()+remaining*1000;remaining=0;localStorage.setItem("masinguilla-timer-end",String(endAt));localStorage.removeItem("masinguilla-timer-remaining");event.currentTarget.textContent="Pausar";timerDisplay.classList.remove("timer-finished");}renderTimer();});
+    document.getElementById("timer-reset").addEventListener("click",()=>{endAt=0;remaining=0;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");document.getElementById("timer-toggle").textContent="Iniciar";timerDisplay.classList.remove("timer-finished");renderTimer();});
+    renderWatch();renderTimer();window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();},100);
 }
 
 function openMetricDetail(metric) {
@@ -701,6 +901,16 @@ document.addEventListener("DOMContentLoaded", () => {
     setupWidgetModal();
     setupDockerModal();
     setupMetricDetails();
+    setupPagesAndWidgetCatalog();
+    setupTasks();
+    setupWeather();
+    setupTimers();
+    loadAlerts();
+    loadHomeAssistant();
+    window.setInterval(loadAlerts, 10000);
+    window.setInterval(loadHomeAssistant, 30000);
+    loadStacks();
+    loadTailscale();
     const welcome = document.querySelector(".welcome");
     const shortcuts = document.querySelector(".shortcuts-section");
     welcome.insertAdjacentElement("afterend", shortcuts);

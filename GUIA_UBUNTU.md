@@ -49,13 +49,13 @@ export CONTROL_DECK_USER=admin
 read -r -s -p "Contraseña del panel: " CONTROL_DECK_PASSWORD
 echo
 export CONTROL_DECK_PASSWORD
-./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
 
 Deja esa terminal abierta mientras uses el panel. Desde una tablet conectada a la misma red, abre:
 
 ```text
-http://192.168.1.8:8000
+http://192.168.1.8:8001
 ```
 
 El navegador mostrará el formulario de inicio de sesión del panel.
@@ -65,7 +65,32 @@ El navegador mostrará el formulario de inicio de sesión del panel.
 - CPU, memoria, almacenamiento, carga y tiempo activo, actualizados cada dos segundos.
 - Lista de contenedores Docker y acciones para iniciar, detener y reiniciar.
 - Gráficas con historial reciente para CPU, memoria y almacenamiento; toca una tarjeta para ampliar.
-- Reloj, contador de TeamSpeak 3 y accesos directos compactos.
+- Reloj, tareas persistentes, clima, alertas, cronómetro y temporizador.
+- Páginas para stacks de Docker, Home Assistant y equipos de Tailscale.
+- Catálogo para ocultar widgets en cada navegador/tablet.
+
+## Home Assistant y bot de TeamSpeak
+
+Para conectar Home Assistant, crea un token de acceso de larga duración en tu perfil. Antes de arrancar el panel, define la dirección y el token en la terminal del servidor. No pegues el token en el código ni lo compartas por chat:
+
+```bash
+export HOME_ASSISTANT_URL="http://IP_DE_HOME_ASSISTANT:8123"
+read -r -s -p "Token de Home Assistant: " HOME_ASSISTANT_TOKEN
+echo
+export HOME_ASSISTANT_TOKEN
+```
+
+Para excluir el bot de Navidrome del contador de TeamSpeak, puedes excluir su apodo si es único:
+
+```bash
+export TEAMSPEAK_EXCLUDED_NICKNAMES="Navidrome"
+```
+
+Si prefieres usar el UID, ServerQuery permite consultarlo con `clientlist -uid`. Configúralo en `TEAMSPEAK_EXCLUDED_CLIENT_UIDS`; separa varios UID con comas. Estas variables deben definirse cada vez que se inicie manualmente el panel.
+
+## Clima
+
+Escribe la ciudad en el widget Clima. La ciudad y la selección de widgets se guardan en el navegador de esa tablet. El servidor consulta Open-Meteo para obtener las condiciones actuales.
 
 ## TeamSpeak 3
 

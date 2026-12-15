@@ -98,12 +98,18 @@
 
     <main class="dashboard">
 
+        <nav class="page-tabs" aria-label="Páginas del panel">
+            <button class="page-tab active" data-page-target="home">Inicio</button>
+            <button class="page-tab" data-page-target="docker">Docker</button>
+            <button class="page-tab" data-page-target="homeassistant">Casa</button>
+            <button class="page-tab" data-page-target="network">Red</button>
+        </nav>
 
         <!-- --------------------------------------
              4.1 BIENVENIDA
         --------------------------------------- -->
 
-        <section class="welcome">
+        <section class="welcome" data-view="home">
             <div class="welcome-copy">
                 <p class="eyebrow">PERSONAL COMMAND CENTER</p>
                 <h2>Bienvenido de nuevo.</h2>
@@ -121,7 +127,7 @@
              4.2 SECCIÓN DE WIDGETS
         --------------------------------------- -->
 
-        <section class="monitor-section">
+        <section class="monitor-section" data-view="home">
             <div class="section-heading">
                 <h2>Estado del servidor</h2>
                 <span id="metrics-updated">Conectando…</span>
@@ -160,6 +166,92 @@
             </div>
         </section>
 
+        <section class="smart-widgets-section" data-view="home">
+            <div class="section-heading smart-widgets-heading">
+                <div>
+                    <p class="eyebrow">TU PANEL</p>
+                    <h2>Widgets</h2>
+                </div>
+                <button id="widget-catalog-button" class="catalog-button">＋ Añadir widgets</button>
+            </div>
+            <div class="smart-widget-grid">
+                <article class="smart-widget smart-widget-clock" data-widget-id="clock">
+                    <span class="panel-label">AHORA</span>
+                    <strong id="widget-clock-time">--:--</strong>
+                    <span id="widget-clock-date"></span>
+                </article>
+                <article class="smart-widget" data-widget-id="tasks">
+                    <div class="smart-widget-title"><span class="panel-label">ORGANIZACIÓN</span><span class="widget-icon">✓</span></div>
+                    <h3>Tareas</h3>
+                    <form id="task-form" class="task-form">
+                        <input id="task-input" maxlength="180" placeholder="Añadir una tarea…" autocomplete="off">
+                        <button type="submit" aria-label="Añadir tarea">＋</button>
+                    </form>
+                    <ul id="task-list" class="task-list"><li class="muted">Cargando tareas…</li></ul>
+                </article>
+                <article class="smart-widget" data-widget-id="weather">
+                    <div class="smart-widget-title"><span class="panel-label">CLIMA</span><span class="widget-icon">☼</span></div>
+                    <div class="weather-form">
+                        <input id="weather-city" maxlength="80" placeholder="Escribe tu ciudad">
+                        <button id="weather-save-city" type="button">Ver</button>
+                    </div>
+                    <div id="weather-content" class="weather-content"><strong>—°</strong><span>Configura tu ciudad</span></div>
+                    <p id="weather-extra" class="widget-subtle"></p>
+                </article>
+                <article class="smart-widget" data-widget-id="alerts">
+                    <div class="smart-widget-title"><span class="panel-label">SISTEMA</span><span class="widget-icon">⌁</span></div>
+                    <h3 id="alert-count">Sin alertas</h3>
+                    <ul id="alert-list" class="alert-list"><li class="muted">Comprobando el servidor…</li></ul>
+                </article>
+                <article class="smart-widget" data-widget-id="stopwatch">
+                    <div class="smart-widget-title"><span class="panel-label">HERRAMIENTAS</span><span class="widget-icon">◷</span></div>
+                    <h3>Cronómetro</h3>
+                    <strong id="stopwatch-display" class="timer-display">00:00.0</strong>
+                    <div class="widget-controls">
+                        <button id="stopwatch-toggle" type="button">Iniciar</button>
+                        <button id="stopwatch-reset" class="quiet-button" type="button">Reiniciar</button>
+                    </div>
+                </article>
+                <article class="smart-widget" data-widget-id="timer">
+                    <div class="smart-widget-title"><span class="panel-label">HERRAMIENTAS</span><span class="widget-icon">⏱</span></div>
+                    <h3>Temporizador</h3>
+                    <div class="timer-setup">
+                        <input id="timer-minutes" type="number" min="1" max="999" value="5" aria-label="Minutos">
+                        <span>minutos</span>
+                    </div>
+                    <strong id="timer-display" class="timer-display">05:00</strong>
+                    <div class="widget-controls">
+                        <button id="timer-toggle" type="button">Iniciar</button>
+                        <button id="timer-reset" class="quiet-button" type="button">Reiniciar</button>
+                    </div>
+                </article>
+                <article class="smart-widget" data-widget-id="homeassistant">
+                    <div class="smart-widget-title"><span class="panel-label">CASA</span><span class="widget-icon">⌂</span></div>
+                    <h3>Home Assistant</h3>
+                    <p id="ha-summary" class="widget-subtle">Conectando…</p>
+                    <a id="ha-open-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a>
+                </article>
+                <article class="smart-widget" data-widget-id="teamspeak">
+                    <div class="smart-widget-title"><span class="panel-label">COMUNIDAD</span><span class="widget-icon">◉</span></div>
+                    <h3>TeamSpeak 3</h3>
+                    <strong id="smart-teamspeak-count" class="timer-display">—</strong>
+                    <p id="smart-teamspeak-detail" class="widget-subtle">Esperando ServerQuery…</p>
+                </article>
+                <article class="smart-widget" data-widget-id="dockerstacks">
+                    <div class="smart-widget-title"><span class="panel-label">DOCKER</span><span class="widget-icon">▦</span></div>
+                    <h3>Stacks</h3>
+                    <p id="stack-widget-summary" class="widget-subtle">Consultando Docker…</p>
+                    <button class="widget-link-button" type="button" data-open-page="docker">Ver stacks →</button>
+                </article>
+                <article class="smart-widget" data-widget-id="tailscale">
+                    <div class="smart-widget-title"><span class="panel-label">TAILSCALE</span><span class="widget-icon">⌘</span></div>
+                    <h3>Red privada</h3>
+                    <p id="tailscale-widget-summary" class="widget-subtle">Consultando dispositivos…</p>
+                    <button class="widget-link-button" type="button" data-open-page="network">Ver dispositivos →</button>
+                </article>
+            </div>
+        </section>
+
         <div id="metric-detail-modal" class="detail-modal hidden">
             <section class="detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="detail-title">
                 <header class="detail-modal-header">
@@ -179,7 +271,53 @@
             </section>
         </div>
 
-        <section class="widgets-section">
+        <section id="docker-page" class="content-page hidden" data-view="docker">
+            <div class="page-title">
+                <p class="eyebrow">CONTENEDORES</p>
+                <h2>Stacks de Docker</h2>
+                <p>Servicios agrupados por proyecto Compose, con su estado actual.</p>
+            </div>
+            <div id="stack-grid" class="stack-grid"><p class="muted">Cargando stacks…</p></div>
+        </section>
+
+        <section id="homeassistant-page" class="content-page hidden" data-view="homeassistant">
+            <div class="page-title">
+                <p class="eyebrow">DOMÓTICA</p>
+                <h2>Home Assistant</h2>
+                <p>Resumen de entidades y accesos de tu casa conectada.</p>
+            </div>
+            <div class="smart-widget-grid ha-page-grid">
+                <article class="smart-widget ha-summary-card" data-widget-id="homeassistant">
+                    <span class="panel-label">ESTADO DE LA CASA</span>
+                    <h3 id="ha-page-status">Conectando…</h3>
+                    <div id="ha-stats" class="ha-stats"></div>
+                    <a id="ha-page-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a>
+                </article>
+            </div>
+        </section>
+
+        <section id="network-page" class="content-page hidden" data-view="network">
+            <div class="page-title">
+                <p class="eyebrow">TAILNET</p>
+                <h2>Dispositivos Tailscale</h2>
+                <p>Equipos conocidos por el servidor y su estado de conexión.</p>
+            </div>
+            <div id="tailscale-summary" class="network-summary">Consultando Tailscale…</div>
+            <div id="tailscale-list" class="tailscale-list" data-widget-id="tailscale"></div>
+        </section>
+
+        <div id="widget-picker-modal" class="widget-picker-modal hidden">
+            <section class="widget-picker-card" role="dialog" aria-modal="true" aria-labelledby="widget-picker-title">
+                <header class="detail-modal-header">
+                    <div><p class="eyebrow">PERSONALIZA TU PANEL</p><h2 id="widget-picker-title">Widgets disponibles</h2></div>
+                    <button id="close-widget-picker" type="button" aria-label="Cerrar">×</button>
+                </header>
+                <p>Activa los widgets que quieres ver en esta tablet.</p>
+                <div id="widget-picker-list" class="widget-picker-list"></div>
+            </section>
+        </div>
+
+        <section class="widgets-section" data-view="home">
 
             <div class="section-heading">
 
@@ -311,7 +449,7 @@
              4.4 CENTRO DE OPERACIONES
         --------------------------------------- -->
 
-        <section class="shortcuts-section">
+        <section class="shortcuts-section" data-view="home">
 
             <div class="section-heading">
 
@@ -399,7 +537,7 @@
              4.6 RESUMEN GENERAL
         --------------------------------------- -->
 
-        <section class="overview">
+        <section class="overview" data-view="home">
 
 
             <!-- Información del servidor -->

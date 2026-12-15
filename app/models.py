@@ -1,4 +1,5 @@
 
+from datetime import datetime, timezone
 from typing import Optional
 from sqlmodel import SQLModel, Field
 
@@ -22,3 +23,19 @@ class Widget(SQLModel, table=True):
 
     # Configuración adicional
     config: str = "{}"
+
+
+class Task(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    title: str
+    completed: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TaskCreate(SQLModel):
+    title: str
+
+
+class TaskUpdate(SQLModel):
+    title: Optional[str] = None
+    completed: Optional[bool] = None

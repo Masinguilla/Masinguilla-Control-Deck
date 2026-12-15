@@ -10,11 +10,17 @@
 # ----------------------------
 
 from contextlib import asynccontextmanager
+import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import socket
+import subprocess
 import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import docker
 import psutil
@@ -25,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
 from app.database import get_session, create_db_and_tables
-from app.models import Widget
+from app.models import Task, TaskCreate, TaskUpdate, Widget
 
 security = HTTPBasic()
 
@@ -202,7 +208,7 @@ def get_teamspeak_status():
             stream.flush()
             _read_ts3_response(stream)
 
-            stream.write(b"clientlist\n")
+            stream.write(b"clientlist -uid\n")
             stream.flush()
             client_response = _read_ts3_response(stream)
 
@@ -213,8 +219,28 @@ def get_teamspeak_status():
             stream.flush()
             stream.close()
 
+        excluded_uids = {
+            item.strip()
+            for item in os.getenv("TEAMSPEAK_EXCLUDED_CLIENT_UIDS", "").split(",")
+            if item.strip()
+        }
+        excluded_names = {
+            item.strip().casefold()
+            for item in os.getenv("TEAMSPEAK_EXCLUDED_NICKNAMES", "").split(",")
+            if item.strip()
+        }
         client_records = client_response.split("|") if client_response else []
-        user_count = sum("client_type=0" in record for record in client_records)
+        voice_clients = [
+            dict(field.split("=", 1) for field in record.split(" ") if "=" in field)
+            for record in client_records
+        ]
+        filtered_clients = [
+            client for client in voice_clients
+            if client.get("client_type") == "0"
+            and client.get("client_unique_identifier") not in excluded_uids
+            and client.get("client_nickname", "").replace("\\s", " ").casefold() not in excluded_names
+        ]
+        user_count = len(filtered_clients)
         server_info = {}
         for item in server_response.replace("\n", " ").split():
             if "=" in item:
@@ -228,6 +254,229 @@ def get_teamspeak_status():
         }
     except (OSError, RuntimeError, ValueError) as error:
         return {"available": False, "message": f"No se pudo consultar TeamSpeak: {error}"}
+
+
+def _open_json(url: str, headers=None):
+    request = Request(url, headers=headers or {})
+    with urlopen(request, timeout=6) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+@app.get("/api/docker/stacks", dependencies=[Depends(require_dashboard_login)])
+def get_docker_stacks():
+    client = get_docker_client()
+    try:
+        grouped = {}
+        for container in client.containers.list(all=True):
+            labels = container.labels or {}
+            stack_name = (
+                labels.get("com.docker.compose.project")
+                or labels.get("com.docker.stack.namespace")
+                or "Contenedores sueltos"
+            )
+            grouped.setdefault(stack_name, []).append({
+                "id": container.id,
+                "name": container.name,
+                "service": labels.get("com.docker.compose.service", ""),
+                "state": container.status,
+                "image": ", ".join(container.image.tags) or container.image.short_id,
+            })
+
+        return [
+            {
+                "name": name,
+                "total": len(containers),
+                "running": sum(item["state"] == "running" for item in containers),
+                "containers": containers,
+            }
+            for name, containers in sorted(grouped.items())
+        ]
+    except docker.errors.DockerException as error:
+        raise HTTPException(status_code=503, detail=f"No se pudieron consultar los stacks: {error}") from error
+    finally:
+        client.close()
+
+
+@app.get("/api/tailscale", dependencies=[Depends(require_dashboard_login)])
+def get_tailscale_devices():
+    executable = shutil.which("tailscale")
+    if not executable:
+        return {"available": False, "message": "No se encontró el comando tailscale en Ubuntu."}
+    try:
+        result = subprocess.run(
+            [executable, "status", "--json"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+        state = json.loads(result.stdout)
+        users = state.get("User", {})
+        peers = state.get("Peer", {})
+        devices = []
+        for peer in peers.values():
+            user_id = str(peer.get("UserID", ""))
+            user = users.get(user_id, {})
+            ips = peer.get("TailscaleIPs", [])
+            devices.append({
+                "name": peer.get("HostName") or peer.get("DNSName", "Dispositivo"),
+                "user": user.get("LoginName") or user.get("DisplayName", ""),
+                "os": peer.get("OS", ""),
+                "ips": ips,
+                "online": bool(peer.get("Online", False)),
+                "last_seen": peer.get("LastSeen", ""),
+            })
+        devices.sort(key=lambda item: (not item["online"], item["name"].casefold()))
+        return {
+            "available": True,
+            "self": state.get("Self", {}).get("HostName", socket.gethostname()),
+            "online": sum(item["online"] for item in devices),
+            "total": len(devices),
+            "devices": devices,
+        }
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+        return {"available": False, "message": f"No se pudo leer el estado de Tailscale: {error}"}
+
+
+@app.get("/api/weather", dependencies=[Depends(require_dashboard_login)])
+def get_weather(city: str):
+    city = city.strip()
+    if not city:
+        raise HTTPException(status_code=400, detail="Indica una ciudad para consultar el clima.")
+    try:
+        location_query = urlencode({"name": city, "count": 1, "language": "es", "format": "json"})
+        locations = _open_json("https://geocoding-api.open-meteo.com/v1/search?" + location_query)
+        matches = locations.get("results", [])
+        if not matches:
+            raise HTTPException(status_code=404, detail="No se encontró esa ciudad.")
+        place = matches[0]
+        forecast_query = urlencode({
+            "latitude": place["latitude"],
+            "longitude": place["longitude"],
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
+            "timezone": "auto",
+        })
+        forecast = _open_json("https://api.open-meteo.com/v1/forecast?" + forecast_query)
+        return {
+            "city": place.get("name", city),
+            "country": place.get("country", ""),
+            "current": forecast.get("current", {}),
+            "units": forecast.get("current_units", {}),
+        }
+    except HTTPException:
+        raise
+    except (HTTPError, URLError, TimeoutError, KeyError, ValueError) as error:
+        raise HTTPException(status_code=502, detail=f"No se pudo consultar el clima: {error}") from error
+
+
+@app.get("/api/homeassistant", dependencies=[Depends(require_dashboard_login)])
+def get_homeassistant_summary():
+    base_url = os.getenv("HOME_ASSISTANT_URL", "").rstrip("/")
+    token = os.getenv("HOME_ASSISTANT_TOKEN", "")
+    if not base_url or not token:
+        return {"configured": False, "message": "Configura Home Assistant en el servidor."}
+    try:
+        states = _open_json(
+            base_url + "/api/states",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        )
+        counts = {}
+        on_counts = {}
+        unavailable = 0
+        for entity in states:
+            entity_id = entity.get("entity_id", "")
+            domain = entity_id.split(".", 1)[0]
+            counts[domain] = counts.get(domain, 0) + 1
+            if entity.get("state") == "on":
+                on_counts[domain] = on_counts.get(domain, 0) + 1
+            if entity.get("state") in {"unavailable", "unknown"}:
+                unavailable += 1
+        return {
+            "configured": True,
+            "url": base_url,
+            "entities": len(states),
+            "lights": {"total": counts.get("light", 0), "on": on_counts.get("light", 0)},
+            "switches": {"total": counts.get("switch", 0), "on": on_counts.get("switch", 0)},
+            "unavailable": unavailable,
+        }
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        status = getattr(error, "code", 0)
+        message = "Token o dirección incorrectos." if status == 401 else "No se pudo conectar con Home Assistant."
+        return {"configured": True, "available": False, "message": message}
+
+
+@app.get("/api/alerts", dependencies=[Depends(require_dashboard_login)])
+def get_alerts():
+    alerts = []
+    cpu = psutil.cpu_percent(interval=None)
+    memory = psutil.virtual_memory().percent
+    disk = psutil.disk_usage("/").percent
+    if cpu >= float(os.getenv("ALERT_CPU_PERCENT", "85")):
+        alerts.append({"level": "warning", "title": "CPU elevada", "detail": f"Uso actual {cpu:.0f}%"})
+    if memory >= float(os.getenv("ALERT_MEMORY_PERCENT", "85")):
+        alerts.append({"level": "warning", "title": "RAM elevada", "detail": f"Uso actual {memory:.0f}%"})
+    if disk >= float(os.getenv("ALERT_DISK_PERCENT", "90")):
+        alerts.append({"level": "critical", "title": "Disco casi lleno", "detail": f"Uso actual {disk:.0f}%"})
+
+    try:
+        client = get_docker_client()
+        try:
+            for container in client.containers.list(all=True):
+                state = container.attrs.get("State", {})
+                health = state.get("Health", {}).get("Status")
+                if health == "unhealthy" or container.status == "restarting":
+                    alerts.append({
+                        "level": "critical",
+                        "title": f"Contenedor {container.name}",
+                        "detail": "Estado " + (health or container.status),
+                    })
+        finally:
+            client.close()
+    except HTTPException:
+        alerts.append({"level": "warning", "title": "Docker no disponible", "detail": "No se pudo consultar el daemon."})
+    return {"count": len(alerts), "alerts": alerts, "updated_at": int(time.time())}
+
+
+@app.get("/api/tasks", dependencies=[Depends(require_dashboard_login)])
+def get_tasks(session: Session = Depends(get_session)):
+    return session.exec(select(Task).order_by(Task.completed, Task.created_at.desc())).all()
+
+
+@app.post("/api/tasks", dependencies=[Depends(require_dashboard_login)])
+def create_task(task_data: TaskCreate, session: Session = Depends(get_session)):
+    title = task_data.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="La tarea no puede estar vacía.")
+    task = Task(title=title)
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
+@app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_dashboard_login)])
+def update_task(task_id: int, task_data: TaskUpdate, session: Session = Depends(get_session)):
+    task = session.get(Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada.")
+    if task_data.title is not None:
+        task.title = task_data.title.strip()
+    if task_data.completed is not None:
+        task.completed = task_data.completed
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
+@app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_dashboard_login)])
+def delete_task(task_id: int, session: Session = Depends(get_session)):
+    task = session.get(Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada.")
+    session.delete(task)
+    session.commit()
+    return {"ok": True}
 
 
 # ----------------------------
