@@ -29,6 +29,20 @@
 
 <body>
 
+    <div id="login-modal" class="login-modal hidden">
+        <form id="login-form" class="login-card">
+            <p class="eyebrow">MASINGUILLA CONTROL DECK</p>
+            <h2>Iniciar sesión</h2>
+            <p>Introduce las credenciales configuradas en el servidor.</p>
+            <label for="login-user">Usuario</label>
+            <input id="login-user" name="username" autocomplete="username" required>
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+            <p id="login-error" class="login-error" aria-live="polite"></p>
+            <button type="submit">ENTRAR</button>
+        </form>
+    </div>
+
     <!-- ==========================================
          3. BARRA SUPERIOR
     =========================================== -->
@@ -60,11 +74,11 @@
                 ✎ MODO EDICIÓN
             </button>
 
-            <div class="system-status">
+            <div class="system-status" id="system-connection">
 
                 <span class="status-dot"></span>
 
-                SISTEMA EN LÍNEA
+                <span id="connection-label">SISTEMA EN LÍNEA</span>
 
             </div>
 
@@ -104,6 +118,39 @@
         <!-- --------------------------------------
              4.2 SECCIÓN DE WIDGETS
         --------------------------------------- -->
+
+        <section class="monitor-section">
+            <div class="section-heading">
+                <h2>Estado del servidor</h2>
+                <span id="metrics-updated">Conectando…</span>
+            </div>
+            <div class="monitoring-grid">
+                <article class="panel metric-card">
+                    <span class="panel-label">PROCESADOR</span>
+                    <h3 id="cpu-value">--%</h3>
+                    <div class="metric-track"><span id="cpu-bar"></span></div>
+                    <p id="cpu-detail">Esperando datos…</p>
+                </article>
+                <article class="panel metric-card">
+                    <span class="panel-label">MEMORIA RAM</span>
+                    <h3 id="memory-value">--%</h3>
+                    <div class="metric-track"><span id="memory-bar"></span></div>
+                    <p id="memory-detail">Esperando datos…</p>
+                </article>
+                <article class="panel metric-card">
+                    <span class="panel-label">ALMACENAMIENTO</span>
+                    <h3 id="disk-value">--%</h3>
+                    <div class="metric-track"><span id="disk-bar"></span></div>
+                    <p id="disk-detail">Esperando datos…</p>
+                </article>
+                <article class="panel metric-card">
+                    <span class="panel-label">SERVIDOR</span>
+                    <h3 id="hostname-value">MASINGUILLA</h3>
+                    <p id="uptime-value">Tiempo activo: esperando datos…</p>
+                    <p id="load-value">Carga: esperando datos…</p>
+                </article>
+            </div>
+        </section>
 
         <section class="widgets-section">
 

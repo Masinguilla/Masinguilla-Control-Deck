@@ -10,15 +10,24 @@
 # ----------------------------
 
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
+import secrets
+import socket
+import time
 
-from fastapi import FastAPI, Depends
+import docker
+import psutil
+from fastapi import FastAPI, Depends, HTTPException
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 from sqlmodel import Session, select
 
 from app.database import get_session, create_db_and_tables
 from app.models import Widget
+
+security = HTTPBasic()
 
 
 # ----------------------------
@@ -34,6 +43,7 @@ async def lifespan(app: FastAPI):
 
     # Crear las tablas de la base de datos
     create_db_and_tables()
+    psutil.cpu_percent(interval=None)
 
     yield
 
@@ -50,12 +60,105 @@ app = FastAPI(
 )
 
 
+def require_dashboard_login(credentials: HTTPBasicCredentials = Depends(security)):
+    """Protege la API con credenciales definidas en el entorno del servidor."""
+    expected_user = os.getenv("CONTROL_DECK_USER")
+    expected_password = os.getenv("CONTROL_DECK_PASSWORD")
+    if not expected_user or not expected_password:
+        raise HTTPException(
+            status_code=503,
+            detail="Configura CONTROL_DECK_USER y CONTROL_DECK_PASSWORD en el servidor.",
+        )
+
+    user_ok = secrets.compare_digest(credentials.username, expected_user)
+    password_ok = secrets.compare_digest(credentials.password, expected_password)
+    if not (user_ok and password_ok):
+        raise HTTPException(
+            status_code=401,
+            detail="Credenciales incorrectas.",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+
+
+def get_docker_client():
+    try:
+        client = docker.from_env(timeout=4)
+        client.ping()
+        return client
+    except docker.errors.DockerException as error:
+        raise HTTPException(status_code=503, detail=f"No se pudo conectar con Docker: {error}") from error
+
+
+@app.get("/api/system", dependencies=[Depends(require_dashboard_login)])
+def get_system_metrics():
+    memory = psutil.virtual_memory()
+    disk = psutil.disk_usage("/")
+    return {
+        "hostname": socket.gethostname(),
+        "cpu_percent": psutil.cpu_percent(interval=None),
+        "cpu_count": psutil.cpu_count(logical=True),
+        "memory_total": memory.total,
+        "memory_used": memory.used,
+        "memory_percent": memory.percent,
+        "disk_total": disk.total,
+        "disk_used": disk.used,
+        "disk_percent": disk.percent,
+        "uptime_seconds": int(time.time() - psutil.boot_time()),
+        "load_average": list(psutil.getloadavg()),
+        "updated_at": int(time.time()),
+    }
+
+
+@app.get("/api/docker/containers", dependencies=[Depends(require_dashboard_login)])
+def get_docker_containers():
+    client = get_docker_client()
+    try:
+        containers = client.containers.list(all=True)
+        return [
+            {
+                "id": container.id,
+                "name": container.name,
+                "image": ", ".join(container.image.tags) or container.image.short_id,
+                "state": container.status,
+                "ports": container.attrs.get("NetworkSettings", {}).get("Ports") or {},
+            }
+            for container in containers
+        ]
+    except docker.errors.DockerException as error:
+        raise HTTPException(status_code=503, detail=f"No se pudieron consultar los contenedores: {error}") from error
+    finally:
+        client.close()
+
+
+@app.post("/api/docker/containers/{container_id}/{action}", dependencies=[Depends(require_dashboard_login)])
+def control_docker_container(container_id: str, action: str):
+    if action not in {"start", "stop", "restart"}:
+        raise HTTPException(status_code=400, detail="Acción no permitida.")
+
+    client = get_docker_client()
+    try:
+        container = client.containers.get(container_id)
+        if action == "start":
+            container.start()
+        elif action == "stop":
+            container.stop(timeout=10)
+        else:
+            container.restart(timeout=10)
+        return {"ok": True, "id": container.id, "action": action}
+    except docker.errors.NotFound as error:
+        raise HTTPException(status_code=404, detail="Contenedor no encontrado.") from error
+    except docker.errors.DockerException as error:
+        raise HTTPException(status_code=503, detail=f"Docker no pudo completar la acción: {error}") from error
+    finally:
+        client.close()
+
+
 # ----------------------------
 # 4. API DE WIDGETS
 # ----------------------------
 
 # Obtener todos los widgets
-@app.get("/api/widgets")
+@app.get("/api/widgets", dependencies=[Depends(require_dashboard_login)])
 def get_widgets(session: Session = Depends(get_session)):
 
     widgets = session.exec(select(Widget)).all()
@@ -64,7 +167,7 @@ def get_widgets(session: Session = Depends(get_session)):
 
 
 # Crear un nuevo widget
-@app.post("/api/widgets")
+@app.post("/api/widgets", dependencies=[Depends(require_dashboard_login)])
 def create_widget(
     widget: Widget,
     session: Session = Depends(get_session)
@@ -78,7 +181,7 @@ def create_widget(
 
 
 # Actualizar un widget existente
-@app.patch("/api/widgets/{widget_id}")
+@app.patch("/api/widgets/{widget_id}", dependencies=[Depends(require_dashboard_login)])
 def update_widget(
     widget_id: int,
     widget_data: dict,
@@ -104,7 +207,7 @@ def update_widget(
 
 
 # Eliminar un widget
-@app.delete("/api/widgets/{widget_id}")
+@app.delete("/api/widgets/{widget_id}", dependencies=[Depends(require_dashboard_login)])
 def delete_widget(
     widget_id: int,
     session: Session = Depends(get_session)
