@@ -326,21 +326,12 @@ function loadShortcuts() {
     }
 
     const shortcuts = [
-        {
-            name: "Contenedores Docker",
-            description: "Ver el estado y controlar los contenedores del servidor.",
-            action: "docker"
-        },
-        {
-            name: "Actualizar estado",
-            description: "Consultar de nuevo los recursos del servidor.",
-            action: "refresh"
-        },
-        {
-            name: "TeamSpeak",
-            description: "Ver cuántas personas están conectadas.",
-            action: "teamspeak"
-        }
+        {name:"Stacks Docker",description:"Ver y controlar servicios",action:"docker",label:"ABRIR"},
+        {name:"Navidrome",description:"Buscar y reproducir música",action:"music",label:"REPRODUCTOR"},
+        {name:"Home Assistant",description:"Luces e interruptores",action:"homeassistant",label:"DOMÓTICA"},
+        {name:"Tailscale",description:"Dispositivos de tu red privada",action:"network",label:"DISPOSITIVOS"},
+        {name:"TeamSpeak 3",description:"Usuarios conectados",action:"teamspeak",label:"CONECTADOS"},
+        {name:"Actualizar",description:"Actualizar recursos y servicios",action:"refresh",label:"↻"}
     ];
 
     container.innerHTML = "";
@@ -358,26 +349,17 @@ function loadShortcuts() {
         const button = document.createElement("button");
 
         button.disabled = false;
-        if (shortcut.action === "docker") {
-            button.textContent = "ADMINISTRAR CONTENEDORES";
-            button.addEventListener("click", () => {
-                const dockerModal = document.getElementById("docker-modal");
-
-                if (dockerModal) {
-                    dockerModal.classList.remove("hidden");
-                    loadDockerContainers();
-                } else {
-                    console.error("No se encontró docker-modal");
-                }
-            });
+        button.textContent = shortcut.label;
+        if (["docker","homeassistant","network"].includes(shortcut.action)) {
+            button.addEventListener("click", () => window.setDashboardPage?.(shortcut.action));
+        } else if(shortcut.action === "music") {
+            button.addEventListener("click", () => document.getElementById("music-search-input").focus());
         } else if (shortcut.action === "refresh") {
-            button.textContent = "ACTUALIZAR";
             button.addEventListener("click", () => {
-                loadSystemMetrics();
-                loadWidgets();
+                loadSystemMetrics(); loadWidgets();
+                loadAlerts(); loadStacks(); loadTailscale(); loadHomeAssistant(); loadTeamSpeakStatus();
             });
         } else if (shortcut.action === "teamspeak") {
-            button.textContent = "VER CONECTADOS";
             button.addEventListener("click", () => {
                 document.querySelector(".teamspeak-card").scrollIntoView({ behavior: "smooth", block: "center" });
             });
@@ -557,7 +539,8 @@ const smartWidgets = [
     ["clock", "Hora"], ["tasks", "Tareas"], ["weather", "Clima"],
     ["alerts", "Alertas"], ["stopwatch", "Cronómetro"], ["timer", "Temporizador"],
     ["homeassistant", "Home Assistant"], ["teamspeak", "TeamSpeak"],
-    ["dockerstacks", "Stacks Docker"], ["tailscale", "Dispositivos Tailscale"]
+    ["dockerstacks", "Stacks Docker"], ["tailscale", "Dispositivos Tailscale"],
+    ["navidrome", "Reproductor Navidrome"]
 ];
 const widgetVisibilityKey = "masinguilla-widget-visibility";
 
@@ -574,6 +557,7 @@ function setupPagesAndWidgetCatalog() {
         if (page === "network") loadTailscale();
         if (page === "homeassistant") loadHomeAssistant();
     }
+    window.setDashboardPage = selectPage;
     pageButtons.forEach(button => button.addEventListener("click", () => selectPage(button.dataset.pageTarget)));
     document.querySelectorAll("[data-open-page]").forEach(button => button.addEventListener("click", () => selectPage(button.dataset.openPage)));
 
@@ -616,10 +600,15 @@ function setupPagesAndWidgetCatalog() {
 
 async function loadTasks() {
     const list = document.getElementById("task-list");
+    const errorNode = document.getElementById("task-error");
     try {
         const response = await apiFetch("/api/tasks");
-        if (!response.ok) throw new Error("No se pudieron cargar las tareas.");
+        if (!response.ok) {
+            const problem = await response.json().catch(() => ({}));
+            throw new Error(problem.detail || "No se pudieron cargar las tareas.");
+        }
         const tasks = await response.json();
+        errorNode.textContent = "";
         list.replaceChildren();
         if (!tasks.length) { list.innerHTML = '<li class="muted">No tienes tareas pendientes.</li>'; return; }
         tasks.forEach(task => {
@@ -628,15 +617,15 @@ async function loadTasks() {
             const check = document.createElement("input");
             check.type = "checkbox"; check.checked = task.completed; check.setAttribute("aria-label", "Marcar tarea");
             check.addEventListener("change", async () => {
-                await apiFetch(`/api/tasks/${task.id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({completed: check.checked}) });
-                loadTasks();
+                try { const updated = await apiFetch(`/api/tasks/${task.id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({completed: check.checked}) }); if (!updated.ok) throw new Error("No se pudo actualizar la tarea."); await loadTasks(); }
+                catch(error) { check.checked=!check.checked; errorNode.textContent=error.message; }
             });
             const title = document.createElement("span"); title.textContent = task.title;
             const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", "Eliminar tarea");
-            remove.addEventListener("click", async () => { await apiFetch(`/api/tasks/${task.id}`, {method:"DELETE"}); loadTasks(); });
+            remove.addEventListener("click", async () => { try { const deleted=await apiFetch(`/api/tasks/${task.id}`, {method:"DELETE"}); if(!deleted.ok) throw new Error("No se pudo eliminar la tarea."); loadTasks(); } catch(error) { errorNode.textContent=error.message; } });
             row.append(check, title, remove); list.appendChild(row);
         });
-    } catch (error) { list.innerHTML = ""; const li = document.createElement("li"); li.className="muted"; li.textContent=error.message; list.appendChild(li); }
+    } catch (error) { errorNode.textContent=error.message; list.innerHTML = ""; const li = document.createElement("li"); li.className="muted"; li.textContent="No se pudo cargar la lista."; list.appendChild(li); }
 }
 
 function setupTasks() {
@@ -644,9 +633,15 @@ function setupTasks() {
         event.preventDefault();
         const input = document.getElementById("task-input");
         const title = input.value.trim(); if (!title) return;
-        const response = await apiFetch("/api/tasks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({title})});
-        if (!response.ok) { alert("No se pudo guardar la tarea."); return; }
-        input.value = ""; loadTasks();
+        const button=event.currentTarget.querySelector("button[type=submit]");
+        const errorNode=document.getElementById("task-error");
+        button.disabled=true;
+        try {
+            const response = await apiFetch("/api/tasks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({title})});
+            if (!response.ok) { const problem=await response.json().catch(()=>({})); throw new Error(problem.detail || "No se pudo guardar la tarea."); }
+            input.value = ""; errorNode.textContent=""; await loadTasks();
+        } catch(error) { errorNode.textContent=error.message; }
+        finally { button.disabled=false; input.focus(); }
     });
     loadTasks();
 }
@@ -659,12 +654,29 @@ async function loadWeather() {
     const content = document.getElementById("weather-content");
     if (!city) { content.innerHTML = "<strong>—°</strong><span>Escribe tu ciudad para empezar</span>"; return; }
     try {
-        const response = await apiFetch("/api/weather?city=" + encodeURIComponent(city));
-        const data = await response.json(); if (!response.ok) throw new Error(data.detail || "No se pudo consultar el clima.");
-        const current = data.current;
+        let place, current;
+        try {
+            const geocodeUrl=new URL("https://geocoding-api.open-meteo.com/v1/search");
+            geocodeUrl.search=new URLSearchParams({name:city,count:"1",language:"es",format:"json"});
+            const geocodeResponse=await fetch(geocodeUrl);
+            if(!geocodeResponse.ok) throw new Error("Geocodificación no disponible");
+            const geocode=await geocodeResponse.json();
+            if(!geocode.results?.length) throw new Error("No se encontró esa ciudad.");
+            place=geocode.results[0];
+            const forecastUrl=new URL("https://api.open-meteo.com/v1/forecast");
+            forecastUrl.search=new URLSearchParams({latitude:place.latitude,longitude:place.longitude,current:"temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",timezone:"auto"});
+            const forecastResponse=await fetch(forecastUrl);
+            if(!forecastResponse.ok) throw new Error("Pronóstico no disponible");
+            current=(await forecastResponse.json()).current;
+        } catch (clientError) {
+            const response=await apiFetch("/api/weather?city=" + encodeURIComponent(city));
+            const data=await response.json();
+            if (!response.ok) throw new Error(data.detail || clientError.message || "No se pudo consultar el clima.");
+            place={name:data.city,country:data.country}; current=data.current;
+        }
         content.replaceChildren();
         const temp = document.createElement("strong"); temp.textContent = Math.round(current.temperature_2m) + "°";
-        const desc = document.createElement("span"); desc.textContent = `${data.city}, ${data.country} · ${weatherDescriptions[current.weather_code] || "Condición actual"}`;
+        const desc = document.createElement("span"); desc.textContent = `${place.name}, ${place.country || ""} · ${weatherDescriptions[current.weather_code] || "Condición actual"}`;
         content.append(temp, desc);
         document.getElementById("weather-extra").textContent = `Sensación ${Math.round(current.apparent_temperature)}° · Humedad ${current.relative_humidity_2m}% · Viento ${Math.round(current.wind_speed_10m)} km/h`;
     } catch (error) { content.innerHTML = ""; const message=document.createElement("span"); message.textContent=error.message; content.appendChild(message); }
@@ -691,11 +703,30 @@ async function loadHomeAssistant() {
     try {
         const response=await apiFetch("/api/homeassistant"); const data=await response.json();
         const summary=document.getElementById("ha-summary"), status=document.getElementById("ha-page-status"), stats=document.getElementById("ha-stats");
-        if (!data.configured || data.available === false) { summary.textContent=data.message; status.textContent=data.message; stats.replaceChildren(); return; }
+        if (!response.ok || !data.configured || data.available === false) { const message=data.message || data.detail || "Home Assistant no está disponible."; summary.textContent=message; status.textContent=message; stats.replaceChildren(); document.getElementById("ha-entity-list").replaceChildren(); return; }
         summary.textContent=`${data.entities} entidades · ${data.lights.on} luces encendidas`;
         status.textContent="Conectado"; stats.textContent=`${data.entities} entidades · ${data.lights.on}/${data.lights.total} luces encendidas · ${data.switches.on}/${data.switches.total} interruptores activos · ${data.unavailable} no disponibles`;
         ["ha-open-link","ha-page-link"].forEach(id => { const link=document.getElementById(id); link.href=data.url; link.classList.remove("hidden"); });
+        await loadHomeAssistantEntities();
     } catch (error) { document.getElementById("ha-summary").textContent=error.message; document.getElementById("ha-page-status").textContent=error.message; }
+}
+
+async function loadHomeAssistantEntities() {
+    const list=document.getElementById("ha-entity-list");
+    try {
+        const response=await apiFetch("/api/homeassistant/entities"); const data=await response.json();
+        if(!response.ok) throw new Error(data.detail || "No se pudieron consultar las entidades.");
+        list.replaceChildren();
+        if(!data.entities.length){list.textContent="No hay luces o interruptores disponibles.";return;}
+        data.entities.forEach(entity=>{
+            const row=document.createElement("div"); row.className="ha-entity-row";
+            const name=document.createElement("span"); name.textContent=entity.name;
+            const state=document.createElement("span"); state.className="ha-entity-state"; state.textContent=entity.state==="on"?"Encendido":entity.state;
+            const toggle=document.createElement("button"); toggle.type="button"; toggle.textContent=entity.state==="on"?"Apagar":"Encender"; toggle.disabled=["unavailable","unknown"].includes(entity.state);
+            toggle.addEventListener("click",async()=>{toggle.disabled=true;try{const result=await apiFetch(`/api/homeassistant/entities/${encodeURIComponent(entity.entity_id)}/toggle`,{method:"POST"});const answer=await result.json();if(!result.ok)throw new Error(answer.detail||"No se pudo controlar el dispositivo.");setTimeout(loadHomeAssistant,500);}catch(error){toggle.disabled=false;toggle.title=error.message;}});
+            row.append(name,state,toggle);list.appendChild(row);
+        });
+    } catch(error) { list.textContent=error.message; }
 }
 
 async function loadStacks() {
@@ -711,7 +742,18 @@ async function loadStacks() {
             const name=document.createElement("h3"); name.textContent=stack.name;
             const summary=document.createElement("span"); summary.textContent=`${stack.running}/${stack.total} activos`;
             heading.append(name,summary); card.appendChild(heading);
-            stack.containers.forEach(item => { const line=document.createElement("div"); line.className="stack-service"; const label=document.createElement("span"); label.textContent=item.service || item.name; const state=document.createElement("span"); state.className=item.state==="running"?"state-running":"state-stopped"; state.textContent=item.state; line.append(label,state); card.appendChild(line); });
+            stack.containers.forEach(item => {
+                const service=document.createElement("div"); service.className="stack-container";
+                const line=document.createElement("div"); line.className="stack-service";
+                const label=document.createElement("span"); label.textContent=item.service || item.name;
+                const state=document.createElement("span"); state.className=item.state==="running"?"state-running":"state-stopped"; state.textContent=item.state;
+                line.append(label,state); service.appendChild(line);
+                const image=document.createElement("p"); image.className="stack-image"; image.textContent=item.image; service.appendChild(image);
+                const actions=document.createElement("div"); actions.className="stack-actions";
+                const options=item.state==="running"?[["restart","Reiniciar"],["stop","Detener"]]:[["start","Iniciar"]];
+                options.forEach(([action,title])=>{const button=document.createElement("button");button.type="button";button.textContent=title;button.addEventListener("click",async()=>{if(action==="stop"&&!confirm(`¿Detener ${item.name}?`))return;actions.querySelectorAll("button").forEach(control=>control.disabled=true);try{const result=await apiFetch(`/api/docker/containers/${encodeURIComponent(item.id)}/${action}`,{method:"POST"});const answer=await result.json().catch(()=>({}));if(!result.ok)throw new Error(answer.detail||"Docker rechazó la acción.");await loadStacks();}catch(error){alert(error.message);actions.querySelectorAll("button").forEach(control=>control.disabled=false);}});actions.appendChild(button);});
+                service.appendChild(actions);card.appendChild(service);
+            });
             grid.appendChild(card);
         });
     } catch(error) { grid.textContent=error.message; document.getElementById("stack-widget-summary").textContent=error.message; }
@@ -721,11 +763,98 @@ async function loadTailscale() {
     const list=document.getElementById("tailscale-list"), summary=document.getElementById("tailscale-summary");
     try {
         const response=await apiFetch("/api/tailscale"); const data=await response.json();
-        if (!data.available) { summary.textContent=data.message; document.getElementById("tailscale-widget-summary").textContent=data.message; return; }
+        if (!response.ok || !data.available) { const message=data.message||data.detail||"Tailscale no está disponible.";summary.textContent=message;document.getElementById("tailscale-widget-summary").textContent=message;return; }
         summary.textContent=`${data.online} conectados de ${data.total} equipos · servidor ${data.self}`; list.replaceChildren();
         document.getElementById("tailscale-widget-summary").textContent=`${data.online} de ${data.total} equipos conectados`;
         data.devices.forEach(device => { const card=document.createElement("article"); card.className="device-card"; const name=document.createElement("h3"); name.textContent=device.name; const detail=document.createElement("p"); detail.textContent=[device.user,device.os,device.ips.join(" · ")].filter(Boolean).join(" · "); const state=document.createElement("span"); state.className=device.online?"state-running":"state-stopped"; state.textContent=device.online?"En línea":"Desconectado"; card.append(name,detail,state); list.appendChild(card); });
     } catch(error) { summary.textContent=error.message; }
+}
+
+let musicQueue=[];
+let musicQueueIndex=-1;
+let musicCoverObjectUrl="";
+
+function musicTime(seconds) {
+    const value=Math.max(0,Math.floor(Number(seconds)||0));
+    return `${Math.floor(value/60)}:${String(value%60).padStart(2,"0")}`;
+}
+
+async function loadMusicStatus() {
+    const status=document.getElementById("music-status");
+    try {
+        const response=await apiFetch("/api/navidrome/status"); const data=await response.json();
+        if(!response.ok||!data.configured||!data.available) throw new Error(data.detail||data.message||"Navidrome no responde.");
+        status.textContent=`${data.server} ${data.version}`.trim(); status.classList.remove("integration-offline");
+        document.getElementById("music-results").innerHTML="<p class='muted'>Busca una canción o pulsa Aleatorio.</p>";
+    } catch(error) { status.textContent="Sin conexión";status.classList.add("integration-offline");document.getElementById("music-error").textContent=error.message; }
+}
+
+async function loadMusicSongs(url) {
+    const results=document.getElementById("music-results"), errorNode=document.getElementById("music-error");
+    errorNode.textContent=""; results.innerHTML="<p class='muted'>Buscando en la biblioteca…</p>";
+    try {
+        const response=await apiFetch(url); const data=await response.json();
+        if(!response.ok) throw new Error(data.detail||"No se pudo consultar Navidrome.");
+        musicQueue=data.songs||[]; musicQueueIndex=-1; results.replaceChildren();
+        if(!musicQueue.length){results.innerHTML="<p class='muted'>No se encontraron canciones.</p>";return;}
+        musicQueue.forEach((song,index)=>{
+            const row=document.createElement("button"); row.type="button"; row.className="music-result";
+            const art=document.createElement("span"); art.className="music-result-art"; art.textContent="♫";
+            const details=document.createElement("span"); details.className="music-result-details";
+            const title=document.createElement("strong"); title.textContent=song.title||"Sin título";
+            const subtitle=document.createElement("span"); subtitle.textContent=[song.artist,song.album].filter(Boolean).join(" · ");
+            const duration=document.createElement("span"); duration.className="music-result-duration"; duration.textContent=musicTime(song.duration);
+            details.append(title,subtitle);row.append(art,details,duration);row.addEventListener("click",()=>playMusicSong(index));results.appendChild(row);
+            if(song.coverArt) loadMusicCover(song.coverArt,art);
+        });
+    } catch(error) { results.replaceChildren(); errorNode.textContent=error.message; }
+}
+
+async function loadMusicCover(coverId,target) {
+    try {
+        const response=await apiFetch(`/api/navidrome/cover/${encodeURIComponent(coverId)}?size=96`);
+        if(!response.ok) return;
+        const objectUrl=URL.createObjectURL(await response.blob());
+        const image=document.createElement("img");image.alt="";image.src=objectUrl;target.replaceChildren(image);
+    } catch(_) { /* La portada es opcional. */ }
+}
+
+async function playMusicSong(index) {
+    if(index<0||index>=musicQueue.length)return;
+    const song=musicQueue[index], audio=document.getElementById("music-audio"), errorNode=document.getElementById("music-error");
+    musicQueueIndex=index;errorNode.textContent="";
+    document.getElementById("music-title").textContent=song.title||"Sin título";
+    document.getElementById("music-artist").textContent=[song.artist,song.album].filter(Boolean).join(" · ");
+    const cover=document.getElementById("music-cover");
+    if(musicCoverObjectUrl)URL.revokeObjectURL(musicCoverObjectUrl);
+    cover.hidden=true;musicCoverObjectUrl="";
+    if(song.coverArt){try{const response=await apiFetch(`/api/navidrome/cover/${encodeURIComponent(song.coverArt)}?size=512`);if(response.ok){musicCoverObjectUrl=URL.createObjectURL(await response.blob());cover.src=musicCoverObjectUrl;cover.hidden=false;}}catch(_) {}}
+    try {
+        const response=await apiFetch(`/api/navidrome/stream-ticket?song_id=${encodeURIComponent(song.id)}`,{method:"POST"});
+        const data=await response.json();if(!response.ok)throw new Error(data.detail||"Navidrome no pudo preparar la reproducción.");
+        audio.src=data.url;await audio.play();document.getElementById("music-play").textContent="Ⅱ";
+        document.getElementById("music-duration").textContent=musicTime(song.duration);
+        document.querySelectorAll(".music-result").forEach((row,rowIndex)=>row.classList.toggle("is-playing",rowIndex===index));
+    } catch(error){errorNode.textContent=error.message;document.getElementById("music-play").textContent="▶";}
+}
+
+function setupMusicPlayer() {
+    const audio=document.getElementById("music-audio");
+    document.getElementById("music-search-form").addEventListener("submit",event=>{event.preventDefault();const query=document.getElementById("music-search-input").value.trim();if(query.length>=2)loadMusicSongs("/api/navidrome/search?q="+encodeURIComponent(query));});
+    document.getElementById("music-random").addEventListener("click",()=>loadMusicSongs("/api/navidrome/random"));
+    document.getElementById("music-play").addEventListener("click",async()=>{if(!audio.src){if(musicQueue.length)await playMusicSong(Math.max(0,musicQueueIndex));return;}if(audio.paused){try{await audio.play();}catch(error){document.getElementById("music-error").textContent=error.message;}}else audio.pause();});
+    document.getElementById("music-previous").addEventListener("click",()=>playMusicSong(Math.max(0,musicQueueIndex-1)));
+    document.getElementById("music-next").addEventListener("click",()=>playMusicSong((musicQueueIndex+1)%Math.max(musicQueue.length,1)));
+    document.getElementById("music-volume").addEventListener("input",event=>{audio.volume=Number(event.target.value);localStorage.setItem("masinguilla-music-volume",event.target.value);});
+    audio.volume=Number(localStorage.getItem("masinguilla-music-volume")||0.8);
+    document.getElementById("music-volume").value=audio.volume;
+    document.getElementById("music-seek").addEventListener("input",event=>{if(audio.duration)audio.currentTime=(Number(event.target.value)/1000)*audio.duration;});
+    audio.addEventListener("timeupdate",()=>{if(audio.duration){document.getElementById("music-seek").value=Math.round(audio.currentTime/audio.duration*1000);document.getElementById("music-current-time").textContent=musicTime(audio.currentTime);document.getElementById("music-duration").textContent=musicTime(audio.duration);}});
+    audio.addEventListener("play",()=>document.getElementById("music-play").textContent="Ⅱ");
+    audio.addEventListener("pause",()=>document.getElementById("music-play").textContent="▶");
+    audio.addEventListener("ended",()=>{if(musicQueueIndex+1<musicQueue.length)playMusicSong(musicQueueIndex+1);});
+    audio.addEventListener("error",()=>{if(audio.currentSrc)document.getElementById("music-error").textContent="No se pudo reproducir el audio. Revisa la conexión de Navidrome.";});
+    loadMusicStatus();
 }
 
 function setupTimers() {
@@ -736,13 +865,35 @@ function setupTimers() {
     const renderWatch=()=>document.getElementById("stopwatch-display").textContent=formatWatch(watchElapsed+(watchRunning?Date.now()-watchStart:0));
     document.getElementById("stopwatch-toggle").addEventListener("click", event=>{ if(watchRunning){watchElapsed+=Date.now()-watchStart;watchStart=0;watchRunning=false;}else{watchStart=Date.now();watchRunning=true;} localStorage.setItem("masinguilla-watch-start",String(watchStart));localStorage.setItem("masinguilla-watch-elapsed",String(watchElapsed));event.currentTarget.textContent=watchRunning?"Pausar":"Continuar";renderWatch(); });
     document.getElementById("stopwatch-reset").addEventListener("click",()=>{watchStart=0;watchElapsed=0;watchRunning=false;localStorage.removeItem("masinguilla-watch-start");localStorage.setItem("masinguilla-watch-elapsed","0");document.getElementById("stopwatch-toggle").textContent="Iniciar";renderWatch();});
-    const timerInput=document.getElementById("timer-minutes"), timerDisplay=document.getElementById("timer-display");
-    let endAt=Number(localStorage.getItem("masinguilla-timer-end")||0), remaining=Number(localStorage.getItem("masinguilla-timer-remaining")||0);
-    document.getElementById("timer-toggle").textContent=endAt?"Pausar":(remaining?"Continuar":"Iniciar");
-    const renderTimer=()=>{let seconds=endAt?Math.max(0,Math.ceil((endAt-Date.now())/1000)):remaining||Number(timerInput.value||5)*60;timerDisplay.textContent=`${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;if(endAt&&seconds===0){endAt=0;remaining=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining","0");document.getElementById("timer-toggle").textContent="Iniciar";timerDisplay.classList.add("timer-finished");}}
-    document.getElementById("timer-toggle").addEventListener("click",event=>{if(endAt){remaining=Math.max(0,Math.ceil((endAt-Date.now())/1000));endAt=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining",String(remaining));event.currentTarget.textContent="Continuar";}else{if(!remaining)remaining=Math.max(1,Number(timerInput.value)||1)*60;endAt=Date.now()+remaining*1000;remaining=0;localStorage.setItem("masinguilla-timer-end",String(endAt));localStorage.removeItem("masinguilla-timer-remaining");event.currentTarget.textContent="Pausar";timerDisplay.classList.remove("timer-finished");}renderTimer();});
-    document.getElementById("timer-reset").addEventListener("click",()=>{endAt=0;remaining=0;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");document.getElementById("timer-toggle").textContent="Iniciar";timerDisplay.classList.remove("timer-finished");renderTimer();});
-    renderWatch();renderTimer();window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();},100);
+    const minutesInput=document.getElementById("timer-minutes"), secondsInput=document.getElementById("timer-seconds"), timerDisplay=document.getElementById("timer-display"), timerToggle=document.getElementById("timer-toggle");
+    let endAt=Number(localStorage.getItem("masinguilla-timer-end")||0);
+    let savedRemaining=localStorage.getItem("masinguilla-timer-remaining");
+    if(savedRemaining==="0"){localStorage.removeItem("masinguilla-timer-remaining");savedRemaining=null;}
+    let remaining=savedRemaining===null?0:Number(savedRemaining);
+    let finished=false;
+    let alarmContext=null;
+    const configuredSeconds=()=>Math.max(0,Math.min(999,Number(minutesInput.value)||0))*60+Math.max(0,Math.min(59,Number(secondsInput.value)||0));
+    const formatTimer=total=>`${String(Math.floor(total/60)).padStart(2,"0")}:${String(total%60).padStart(2,"0")}`;
+    const playTimerAlarm=()=>{
+        if(navigator.vibrate) navigator.vibrate([250,120,250,120,500]);
+        if(!alarmContext) return;
+        [0,0.35,0.7].forEach(delay=>{const oscillator=alarmContext.createOscillator(),gain=alarmContext.createGain();oscillator.frequency.value=880;gain.gain.setValueAtTime(0.0001,alarmContext.currentTime+delay);gain.gain.exponentialRampToValueAtTime(0.16,alarmContext.currentTime+delay+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,alarmContext.currentTime+delay+0.2);oscillator.connect(gain);gain.connect(alarmContext.destination);oscillator.start(alarmContext.currentTime+delay);oscillator.stop(alarmContext.currentTime+delay+0.22);});
+    };
+    const renderTimer=()=>{
+        const total=endAt?Math.max(0,Math.ceil((endAt-Date.now())/1000)):(finished?0:(savedRemaining!==null?remaining:configuredSeconds()));
+        timerDisplay.textContent=formatTimer(total);
+        if(endAt&&total===0){endAt=0;remaining=0;finished=true;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");timerToggle.textContent="Terminado";timerToggle.disabled=true;timerDisplay.classList.add("timer-finished");playTimerAlarm();}
+    };
+    minutesInput.addEventListener("input",()=>{if(!endAt&&savedRemaining===null) renderTimer();});
+    secondsInput.addEventListener("input",()=>{if(!endAt&&savedRemaining===null) renderTimer();});
+    timerToggle.addEventListener("click",async()=>{
+        if(endAt){remaining=Math.max(0,Math.ceil((endAt-Date.now())/1000));endAt=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining",String(remaining));savedRemaining=String(remaining);timerToggle.textContent="Continuar";}
+        else {const duration=savedRemaining===null?configuredSeconds():remaining;if(duration<1){timerDisplay.textContent="Indica un tiempo";return;}if(!alarmContext&&window.AudioContext){alarmContext=new AudioContext();}if(alarmContext?.state==="suspended") await alarmContext.resume();endAt=Date.now()+duration*1000;remaining=0;finished=false;localStorage.setItem("masinguilla-timer-end",String(endAt));localStorage.removeItem("masinguilla-timer-remaining");savedRemaining=null;timerToggle.disabled=false;timerToggle.textContent="Pausar";timerDisplay.classList.remove("timer-finished");}
+        renderTimer();
+    });
+    document.getElementById("timer-reset").addEventListener("click",()=>{endAt=0;remaining=0;savedRemaining=null;finished=false;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");timerToggle.disabled=false;timerToggle.textContent="Iniciar";timerDisplay.classList.remove("timer-finished");renderTimer();});
+    if(endAt) timerToggle.textContent="Pausar"; else if(savedRemaining!==null) timerToggle.textContent="Continuar";
+    renderWatch();renderTimer();window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();},250);
 }
 
 function openMetricDetail(metric) {
@@ -907,6 +1058,8 @@ document.addEventListener("DOMContentLoaded", () => {
     setupTasks();
     setupWeather();
     setupTimers();
+    setupMusicPlayer();
+    document.getElementById("refresh-stacks").addEventListener("click",loadStacks);
     loadAlerts();
     loadHomeAssistant();
     window.setInterval(loadAlerts, 10000);

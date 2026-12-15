@@ -67,6 +67,7 @@ El navegador mostrará el formulario de inicio de sesión del panel.
 - Gráficas con historial reciente para CPU, memoria y almacenamiento; toca una tarjeta para ampliar.
 - Reloj, tareas persistentes, clima, alertas, cronómetro y temporizador.
 - Páginas para stacks de Docker, Home Assistant y equipos de Tailscale.
+- Reproductor de Navidrome con búsqueda, portadas y controles de reproducción.
 - Catálogo para ocultar widgets en cada navegador/tablet.
 
 ## Home Assistant y bot de TeamSpeak
@@ -79,6 +80,21 @@ read -r -s -p "Token de Home Assistant: " HOME_ASSISTANT_TOKEN
 echo
 export HOME_ASSISTANT_TOKEN
 ```
+
+La página Casa muestra luces e interruptores y permite encenderlos o apagarlos. El servidor del panel debe poder alcanzar Home Assistant en esa dirección.
+
+## Reproductor de Navidrome
+
+En Navidrome crea una API key desde el menú del usuario, en **Players & API keys**. Configura una URL que sea accesible desde Ubuntu. Si el puerto predeterminado 4533 está publicado en el servidor, normalmente puedes usar `http://127.0.0.1:4533`:
+
+```bash
+export NAVIDROME_URL="http://127.0.0.1:4533"
+read -r -s -p "API key de Navidrome: " NAVIDROME_API_KEY
+echo
+export NAVIDROME_API_KEY
+```
+
+El reproductor busca canciones y las reproduce desde el navegador; la API key permanece en el servidor.
 
 Para excluir el bot de Navidrome del contador de TeamSpeak, puedes excluir su apodo si es único:
 

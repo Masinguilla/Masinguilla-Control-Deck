@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261215b">
+    <link rel="stylesheet" href="/style.css?v=20261215c">
 
 </head>
 
@@ -188,6 +188,7 @@
                         <input id="task-input" maxlength="180" placeholder="Añadir una tarea…" autocomplete="off">
                         <button type="submit" aria-label="Añadir tarea">＋</button>
                     </form>
+                    <p id="task-error" class="integration-error" aria-live="polite"></p>
                     <ul id="task-list" class="task-list"><li class="muted">Cargando tareas…</li></ul>
                 </article>
                 <article class="smart-widget" data-widget-id="weather">
@@ -217,8 +218,9 @@
                     <div class="smart-widget-title"><span class="panel-label">HERRAMIENTAS</span><span class="widget-icon">⏱</span></div>
                     <h3>Temporizador</h3>
                     <div class="timer-setup">
-                        <input id="timer-minutes" type="number" min="1" max="999" value="5" aria-label="Minutos">
-                        <span>minutos</span>
+                        <label><input id="timer-minutes" type="number" min="0" max="999" value="5" aria-label="Minutos"><span>min</span></label>
+                        <span>:</span>
+                        <label><input id="timer-seconds" type="number" min="0" max="59" value="0" aria-label="Segundos"><span>seg</span></label>
                     </div>
                     <strong id="timer-display" class="timer-display">05:00</strong>
                     <div class="widget-controls">
@@ -253,6 +255,41 @@
             </div>
         </section>
 
+        <section class="music-section" data-view="home" data-widget-id="navidrome">
+            <div class="section-heading music-section-heading">
+                <div><p class="eyebrow">TU BIBLIOTECA</p><h2>Navidrome</h2></div>
+                <span id="music-status">Conectando…</span>
+            </div>
+            <div class="music-player-card">
+                <div class="music-now-playing">
+                    <div class="music-artwork"><img id="music-cover" alt="Portada del álbum" hidden></div>
+                    <div class="music-track-info">
+                        <span class="panel-label">REPRODUCIENDO</span>
+                        <h3 id="music-title">Elige una canción</h3>
+                        <p id="music-artist">Busca en tu biblioteca de Navidrome</p>
+                        <div class="music-progress-row"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción"><span id="music-duration">0:00</span></div>
+                        <div class="music-controls">
+                            <button id="music-previous" type="button" aria-label="Canción anterior">⏮</button>
+                            <button id="music-play" class="music-play-button" type="button" aria-label="Reproducir">▶</button>
+                            <button id="music-next" type="button" aria-label="Canción siguiente">⏭</button>
+                            <button id="music-volume-button" type="button" aria-label="Volumen">◖</button>
+                            <input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
+                        </div>
+                        <audio id="music-audio" preload="metadata"></audio>
+                    </div>
+                </div>
+                <div class="music-library">
+                    <form id="music-search-form" class="music-search-form">
+                        <input id="music-search-input" type="search" minlength="2" placeholder="Buscar canciones, artistas o álbumes…">
+                        <button type="submit">Buscar</button>
+                        <button id="music-random" type="button" class="quiet-button">Aleatorio</button>
+                    </form>
+                    <p id="music-error" class="integration-error" aria-live="polite"></p>
+                    <div id="music-results" class="music-results"><p class="muted">Conecta Navidrome desde la configuración del servidor.</p></div>
+                </div>
+            </div>
+        </section>
+
         <div id="metric-detail-modal" class="detail-modal hidden">
             <section class="detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="detail-title">
                 <header class="detail-modal-header">
@@ -273,10 +310,11 @@
         </div>
 
         <section id="docker-page" class="content-page hidden" data-view="docker" hidden>
-            <div class="page-title">
+            <div class="page-title page-title-actions">
                 <p class="eyebrow">CONTENEDORES</p>
                 <h2>Stacks de Docker</h2>
                 <p>Servicios agrupados por proyecto Compose, con su estado actual.</p>
+                <button id="refresh-stacks" class="catalog-button" type="button">Actualizar lista</button>
             </div>
             <div id="stack-grid" class="stack-grid"><p class="muted">Cargando stacks…</p></div>
         </section>
@@ -292,6 +330,7 @@
                     <span class="panel-label">ESTADO DE LA CASA</span>
                     <h3 id="ha-page-status">Conectando…</h3>
                     <div id="ha-stats" class="ha-stats"></div>
+                    <div id="ha-entity-list" class="ha-entity-list"></div>
                     <a id="ha-page-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a>
                 </article>
             </div>
@@ -612,7 +651,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261215b"></script>
+    <script src="/app.js?v=20261215c"></script>
 
 </body>
 

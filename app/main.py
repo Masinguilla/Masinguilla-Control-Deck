@@ -10,6 +10,8 @@
 # ----------------------------
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,9 +26,10 @@ from urllib.request import Request, urlopen
 
 import docker
 import psutil
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, Header, HTTPException, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import StreamingResponse
 
 from sqlmodel import Session, select
 
@@ -34,6 +37,7 @@ from app.database import get_session, create_db_and_tables
 from app.models import Task, TaskCreate, TaskUpdate, Widget
 
 security = HTTPBasic()
+_navidrome_stream_tickets = {}
 
 
 # ----------------------------
@@ -173,6 +177,34 @@ def _read_ts3_response(stream):
         lines.append(line)
 
 
+def _read_ts3_greeting(stream):
+    first = stream.readline().decode("utf-8", errors="replace").rstrip("\r\n")
+    welcome = stream.readline().decode("utf-8", errors="replace").rstrip("\r\n")
+    if first != "TS3" or not welcome.startswith("Welcome to the TeamSpeak 3 ServerQuery interface"):
+        raise RuntimeError("Respuesta inicial inesperada de ServerQuery.")
+
+
+def _ts3_unescape(value: str) -> str:
+    for escaped, decoded in (
+        (r"\s", " "), (r"\p", "|"), (r"\/", "/"),
+        (r"\n", "\n"), (r"\r", "\r"), (r"\t", "\t"),
+    ):
+        value = value.replace(escaped, decoded)
+    return value.replace(r"\\\\", "\\")
+
+
+def _ts3_parse_records(value: str):
+    records = []
+    for record in value.split("|") if value else []:
+        parsed = {}
+        for field in record.split(" "):
+            if "=" in field:
+                key, item = field.split("=", 1)
+                parsed[key] = _ts3_unescape(item)
+        records.append(parsed)
+    return records
+
+
 def _ts3_escape(value: str) -> str:
     return (
         value.replace("\\", "\\\\")
@@ -196,7 +228,7 @@ def get_teamspeak_status():
         with socket.create_connection((host, port), timeout=3) as connection:
             connection.settimeout(3)
             stream = connection.makefile("rwb")
-            _read_ts3_response(stream)
+            _read_ts3_greeting(stream)
 
             stream.write(
                 ("login " + _ts3_escape(username) + " " + _ts3_escape(password) + "\n").encode("utf-8")
@@ -229,23 +261,19 @@ def get_teamspeak_status():
             for item in os.getenv("TEAMSPEAK_EXCLUDED_NICKNAMES", "").split(",")
             if item.strip()
         }
-        client_records = client_response.split("|") if client_response else []
-        voice_clients = [
-            dict(field.split("=", 1) for field in record.split(" ") if "=" in field)
-            for record in client_records
-        ]
+        voice_clients = _ts3_parse_records(client_response)
         filtered_clients = [
             client for client in voice_clients
             if client.get("client_type") == "0"
             and client.get("client_unique_identifier") not in excluded_uids
-            and client.get("client_nickname", "").replace("\\s", " ").casefold() not in excluded_names
+            and client.get("client_nickname", "").casefold() not in excluded_names
         ]
         user_count = len(filtered_clients)
         server_info = {}
         for item in server_response.replace("\n", " ").split():
             if "=" in item:
                 key, value = item.split("=", 1)
-                server_info[key] = value
+                server_info[key] = _ts3_unescape(value)
         return {
             "available": True,
             "clients": user_count,
@@ -256,8 +284,8 @@ def get_teamspeak_status():
         return {"available": False, "message": f"No se pudo consultar TeamSpeak: {error}"}
 
 
-def _open_json(url: str, headers=None):
-    request = Request(url, headers=headers or {})
+def _open_json(url: str, headers=None, data=None):
+    request = Request(url, headers=headers or {}, data=data)
     with urlopen(request, timeout=6) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -299,21 +327,37 @@ def get_docker_stacks():
 
 @app.get("/api/tailscale", dependencies=[Depends(require_dashboard_login)])
 def get_tailscale_devices():
-    executable = shutil.which("tailscale")
+    executable = shutil.which("tailscale") or next((path for path in ("/usr/bin/tailscale", "/usr/sbin/tailscale", "/usr/local/bin/tailscale") if Path(path).exists()), None)
     if not executable:
         return {"available": False, "message": "No se encontró el comando tailscale en Ubuntu."}
     try:
         result = subprocess.run(
             [executable, "status", "--json"],
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
             timeout=4,
         )
+        if result.returncode != 0:
+            reason = result.stderr.strip() or "el daemon tailscaled no respondió"
+            return {"available": False, "message": "Tailscale está instalado, pero el proceso del panel no puede consultar su daemon: " + reason}
         state = json.loads(result.stdout)
-        users = state.get("User", {})
-        peers = state.get("Peer", {})
+        if state.get("BackendState") != "Running":
+            return {"available": False, "message": "Tailscale no está conectado en este servidor (estado: " + str(state.get("BackendState", "desconocido")) + ")."}
+        users = state.get("User") or {}
+        peers = state.get("Peer") or {}
+        self_peer = state.get("Self") or {}
         devices = []
+        self_user = users.get(str(self_peer.get("UserID", "")), {})
+        devices.append({
+            "name": self_peer.get("HostName") or socket.gethostname(),
+            "user": self_user.get("LoginName") or self_user.get("DisplayName", ""),
+            "os": self_peer.get("OS", ""),
+            "ips": self_peer.get("TailscaleIPs", []),
+            "online": True,
+            "last_seen": "Este servidor",
+            "self": True,
+        })
         for peer in peers.values():
             user_id = str(peer.get("UserID", ""))
             user = users.get(user_id, {})
@@ -325,11 +369,12 @@ def get_tailscale_devices():
                 "ips": ips,
                 "online": bool(peer.get("Online", False)),
                 "last_seen": peer.get("LastSeen", ""),
+                "self": False,
             })
         devices.sort(key=lambda item: (not item["online"], item["name"].casefold()))
         return {
             "available": True,
-            "self": state.get("Self", {}).get("HostName", socket.gethostname()),
+            "self": self_peer.get("HostName", socket.gethostname()),
             "online": sum(item["online"] for item in devices),
             "total": len(devices),
             "devices": devices,
@@ -401,8 +446,169 @@ def get_homeassistant_summary():
         }
     except (HTTPError, URLError, TimeoutError, ValueError) as error:
         status = getattr(error, "code", 0)
-        message = "Token o dirección incorrectos." if status == 401 else "No se pudo conectar con Home Assistant."
+        message = "Token o permisos de Home Assistant incorrectos." if status in {401, 403} else "No se pudo conectar con Home Assistant."
         return {"configured": True, "available": False, "message": message}
+
+
+def _homeassistant_settings():
+    base_url = os.getenv("HOME_ASSISTANT_URL", "").rstrip("/")
+    token = os.getenv("HOME_ASSISTANT_TOKEN", "")
+    if not base_url or not token:
+        raise HTTPException(status_code=503, detail="Falta HOME_ASSISTANT_URL o HOME_ASSISTANT_TOKEN en el proceso del panel.")
+    return base_url, token
+
+
+@app.get("/api/homeassistant/entities", dependencies=[Depends(require_dashboard_login)])
+def get_homeassistant_entities():
+    base_url, token = _homeassistant_settings()
+    try:
+        states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        allowed_domains = {"light", "switch", "input_boolean", "fan"}
+        entities = []
+        for item in states:
+            entity_id = item.get("entity_id", "")
+            domain = entity_id.partition(".")[0]
+            if domain not in allowed_domains:
+                continue
+            attributes = item.get("attributes", {})
+            entities.append({
+                "entity_id": entity_id,
+                "name": attributes.get("friendly_name") or entity_id,
+                "domain": domain,
+                "state": item.get("state", "unknown"),
+            })
+        return {"entities": sorted(entities, key=lambda item: (item["domain"], item["name"].casefold()))}
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        status = getattr(error, "code", 0)
+        message = "Home Assistant rechazó el token o sus permisos." if status in {401, 403} else "No se pudo conectar a Home Assistant; revisa la URL y que sea accesible desde Ubuntu."
+        raise HTTPException(status_code=502, detail=message) from error
+
+
+@app.post("/api/homeassistant/entities/{entity_id}/toggle", dependencies=[Depends(require_dashboard_login)])
+def toggle_homeassistant_entity(entity_id: str):
+    base_url, token = _homeassistant_settings()
+    domain, separator, _ = entity_id.partition(".")
+    if not separator or domain not in {"light", "switch", "input_boolean", "fan"}:
+        raise HTTPException(status_code=400, detail="Esta entidad no admite el control desde el panel.")
+    try:
+        states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        current = next((item.get("state") for item in states if item.get("entity_id") == entity_id), None)
+        if current is None:
+            raise HTTPException(status_code=404, detail="Home Assistant no encontró esa entidad.")
+        service = "turn_off" if current == "on" else "turn_on"
+        body = json.dumps({"entity_id": entity_id}).encode("utf-8")
+        result = _open_json(
+            f"{base_url}/api/services/{domain}/{service}",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "Content-Type": "application/json"},
+            data=body,
+        )
+        return {"ok": True, "entity_id": entity_id, "service": service, "result": len(result) if isinstance(result, list) else None}
+    except HTTPException:
+        raise
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        status = getattr(error, "code", 0)
+        message = "Home Assistant rechazó el token o los permisos." if status in {401, 403} else "Falló la llamada de control a Home Assistant."
+        raise HTTPException(status_code=502, detail=message) from error
+
+
+def _navidrome_config():
+    base_url = os.getenv("NAVIDROME_URL", "").rstrip("/")
+    api_key = os.getenv("NAVIDROME_API_KEY", "")
+    if not base_url or not api_key:
+        raise HTTPException(status_code=503, detail="Configura NAVIDROME_URL y NAVIDROME_API_KEY en el servidor.")
+    return base_url, api_key
+
+
+def _navidrome_url(endpoint: str, params=None):
+    base_url, api_key = _navidrome_config()
+    query = {"v": "1.16.1", "c": "MasinguillaControlDeck", "f": "json", "apiKey": api_key}
+    query.update(params or {})
+    return f"{base_url}/rest/{endpoint}.view?{urlencode(query)}"
+
+
+def _navidrome_json(endpoint: str, params=None):
+    try:
+        data = _open_json(_navidrome_url(endpoint, params), headers={"User-Agent": "MasinguillaControlDeck/0.2"})
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        raise HTTPException(status_code=502, detail="No se pudo conectar con Navidrome; revisa URL, red y clave API.") from error
+    response = data.get("subsonic-response", {})
+    if response.get("status") != "ok":
+        error = response.get("error", {})
+        raise HTTPException(status_code=502, detail="Navidrome rechazó la petición (error " + str(error.get("code", "?")) + "). Comprueba la API key.")
+    return response
+
+
+@app.get("/api/navidrome/status", dependencies=[Depends(require_dashboard_login)])
+def navidrome_status():
+    if not os.getenv("NAVIDROME_URL") or not os.getenv("NAVIDROME_API_KEY"):
+        return {"configured": False, "message": "Configura Navidrome en el servidor."}
+    response = _navidrome_json("ping")
+    return {"configured": True, "available": True, "server": response.get("type", "Navidrome"), "version": response.get("serverVersion", "")}
+
+
+@app.get("/api/navidrome/search", dependencies=[Depends(require_dashboard_login)])
+def navidrome_search(q: str = ""):
+    query = q.strip()
+    if len(query) < 2:
+        return {"songs": []}
+    response = _navidrome_json("search3", {"query": query, "songCount": 24, "songOffset": 0, "artistCount": 0, "albumCount": 0})
+    songs = response.get("searchResult3", {}).get("song", [])
+    return {"songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
+
+
+@app.get("/api/navidrome/random", dependencies=[Depends(require_dashboard_login)])
+def navidrome_random():
+    response = _navidrome_json("getRandomSongs", {"size": 20})
+    songs = response.get("randomSongs", {}).get("song", [])
+    return {"songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
+
+
+@app.post("/api/navidrome/stream-ticket", dependencies=[Depends(require_dashboard_login)])
+def navidrome_stream_ticket(song_id: str):
+    _navidrome_config()
+    now = datetime.now(timezone.utc)
+    for old_ticket, (_, expiration) in list(_navidrome_stream_tickets.items()):
+        if expiration < now:
+            _navidrome_stream_tickets.pop(old_ticket, None)
+    ticket = secrets.token_urlsafe(32)
+    expires = now + timedelta(hours=2)
+    _navidrome_stream_tickets[ticket] = (song_id, expires)
+    return {"url": "/api/navidrome/stream?ticket=" + ticket}
+
+
+@app.get("/api/navidrome/stream")
+def navidrome_stream(ticket: str, range_header: str | None = Header(default=None, alias="Range")):
+    entry = _navidrome_stream_tickets.get(ticket)
+    if not entry or entry[1] < datetime.now(timezone.utc):
+        _navidrome_stream_tickets.pop(ticket, None)
+        raise HTTPException(status_code=403, detail="El enlace de reproducción caducó.")
+    song_id = entry[0]
+    params = {"id": song_id}
+    remote_request = Request(_navidrome_url("stream", params), headers={"User-Agent": "MasinguillaControlDeck/0.2"})
+    if range_header:
+        remote_request.add_header("Range", range_header)
+    try:
+        remote = urlopen(remote_request, timeout=20)
+    except (HTTPError, URLError, TimeoutError) as error:
+        raise HTTPException(status_code=502, detail="Navidrome no pudo entregar esta canción.") from error
+    headers = {key: remote.headers[key] for key in ("Content-Length", "Content-Range", "Accept-Ranges") if remote.headers.get(key)}
+    def chunks():
+        try:
+            while chunk := remote.read(64 * 1024):
+                yield chunk
+        finally:
+            remote.close()
+    return StreamingResponse(chunks(), status_code=getattr(remote, "status", 200), media_type=remote.headers.get_content_type(), headers=headers)
+
+
+@app.get("/api/navidrome/cover/{cover_id}", dependencies=[Depends(require_dashboard_login)])
+def navidrome_cover(cover_id: str, size: int = 256):
+    try:
+        request = Request(_navidrome_url("getCoverArt", {"id": cover_id, "size": min(max(size, 64), 512)}), headers={"User-Agent": "MasinguillaControlDeck/0.2"})
+        with urlopen(request, timeout=8) as remote:
+            return Response(remote.read(), media_type=remote.headers.get_content_type(), headers={"Cache-Control": "private, max-age=3600"})
+    except (HTTPError, URLError, TimeoutError) as error:
+        raise HTTPException(status_code=502, detail="No se pudo cargar la portada de Navidrome.") from error
 
 
 @app.get("/api/alerts", dependencies=[Depends(require_dashboard_login)])
