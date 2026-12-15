@@ -3,7 +3,12 @@
    MASINGUILLA CONTROL DECK
    JAVASCRIPT PRINCIPAL
 ========================================== */
+console.log("PRUEBA: app.js se está ejecutando");
 
+console.log("ANTES DE LAS FUNCIONES:", {
+    loadWidgets: typeof loadWidgets,
+    loadShortcuts: typeof loadShortcuts
+});
 
 /* ==========================================
    1. CARGAR WIDGETS
@@ -351,4 +356,11 @@ document.addEventListener("DOMContentLoaded", () => {
     setupEditMode();
     setupWidgetModal();
     setupDockerModal();
+});
+console.log("DESPUÉS DE LAS FUNCIONES:", {
+    loadWidgets: typeof loadWidgets,
+    loadShortcuts: typeof loadShortcuts,
+    setupEditMode: typeof setupEditMode,
+    setupWidgetModal: typeof setupWidgetModal,
+    setupDockerModal: typeof setupDockerModal
 });
