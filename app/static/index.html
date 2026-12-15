@@ -1,0 +1,156 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Masinguilla Control Deck</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-icon">⬡</span>
+            <div>
+                <h1>MASINGUILLA</h1>
+                <p>CONTROL DECK</p>
+            </div>
+        </div>
+
+        <div class="header-actions">
+    <button id="edit-mode-toggle" class="edit-button">
+        ✎ MODO EDICIÓN
+    </button>
+
+    <div class="system-status">
+        <span class="status-dot"></span>
+        SISTEMA EN LÍNEA
+    </div>
+</div>
+    </header>
+
+    <main class="dashboard">
+        <section class="welcome">
+            <p class="eyebrow">PERSONAL COMMAND CENTER</p>
+            <h2>Bienvenido de nuevo.</h2>
+            <p>Tu centro de control tecnológico.</p>
+        </section>
+
+<section class="widgets-section">
+    <div class="section-heading">
+    <h2>Mis widgets</h2>
+
+    <div class="widget-actions">
+        <span>CONTROL CENTRAL</span>
+
+        <button id="add-widget-button" class="add-widget-button">
+            + AÑADIR WIDGET
+        </button>
+    </div>
+</div>
+
+    <div id="widgets-container" class="widgets-container">
+        <p>Cargando widgets...</p>
+    </div>
+</section>
+<div id="widget-modal" class="widget-modal hidden">
+    <div class="widget-modal-content">
+
+        <h2>Nuevo widget</h2>
+        <p>Configura un nuevo elemento para tu Control Deck.</p>
+
+        <label for="widget-name">Nombre</label>
+        <input
+            type="text"
+            id="widget-name"
+            placeholder="Ej. Estado del servidor"
+        >
+
+        <label for="widget-type">Tipo de widget</label>
+        <select id="widget-type">
+            <option value="server_status">Estado del servidor</option>
+            <option value="network">Estado de la red</option>
+            <option value="service">Servicio</option>
+            <option value="custom">Personalizado</option>
+        </select>
+<label for="widget-color">Color de acento</label>
+<input
+    type="color"
+    id="widget-color"
+    value="#36cfff"
+>
+        <div class="modal-actions">
+            <button id="cancel-widget">Cancelar</button>
+            <button id="save-widget">Guardar widget</button>
+        </div>
+
+    </div>
+</div>
+    <section class="shortcuts-section">
+
+        <div class="section-heading">
+            <h2>Accesos directos</h2>
+
+            <div class="widget-actions">
+                <span>CENTRO DE OPERACIONES</span>
+            </div>
+        </div>
+
+        <div id="shortcuts-container" class="shortcuts-container">
+
+            <p>Preparando centro de operaciones...</p>
+
+        </div>
+
+</section>
+<!-- VENTANA DE ADMINISTRACIÓN DOCKER -->
+
+<div id="docker-modal" class="docker-modal hidden">
+
+    <div class="docker-modal-content">
+
+        <div class="docker-modal-header">
+            <div>
+                <h2>Administración Docker</h2>
+                <p>Centro de control de contenedores</p>
+            </div>
+
+            <button id="close-docker-modal">✕</button>
+        </div>
+
+        <div id="docker-containers-container">
+            <p>Esperando conexión con el servidor...</p>
+        </div>
+
+    </div>
+
+</div>
+        <section class="overview">
+            <article class="panel">
+                <span class="panel-label">SERVIDOR</span>
+                <h3>MASINGUILLA SERVER</h3>
+                <p>Esperando conexión...</p>
+            </article>
+
+            <article class="panel">
+                <span class="panel-label">RED</span>
+                <h3>CONEXIÓN LOCAL</h3>
+                <p>Panel en desarrollo</p>
+            </article>
+
+            <article class="panel">
+                <span class="panel-label">SERVICIOS</span>
+                <h3>CONTROL CENTRAL</h3>
+                <p>Próximamente</p>
+            </article>
+        </section>
+
+        <footer>
+            MASINGUILLA CONTROL DECK <span>·</span> V0.1.0
+        </footer>
+    </main>
+
+    <script src="/app.js"></script>
+</body>
+</html>

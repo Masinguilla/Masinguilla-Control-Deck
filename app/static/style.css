@@ -1,0 +1,622 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --background: #080d18;
+    --panel: #101a2b;
+    --border: rgba(89, 166, 255, 0.18);
+    --primary: #35aaff;
+    --cyan: #35e0e6;
+    --text: #eaf3ff;
+    --muted: #8293ad;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    min-height: 100vh;
+    background:
+        radial-gradient(ellipse at 50% 0%, #142c4b 0%, transparent 55%),
+        var(--background);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+}
+
+.topbar {
+    height: 85px;
+    padding: 0 5%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 13, 24, 0.85);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.brand-icon {
+    font-size: 42px;
+    color: var(--cyan);
+    text-shadow: 0 0 20px var(--cyan);
+}
+
+.brand h1 {
+    font-size: 17px;
+    letter-spacing: 3px;
+}
+
+.brand p {
+    margin-top: 5px;
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--primary);
+}
+
+.system-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--cyan);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #36e69a;
+    box-shadow: 0 0 12px #36e69a;
+}
+
+.dashboard {
+    max-width: 1500px;
+    margin: auto;
+    padding: 70px 5%;
+}
+
+.welcome {
+    margin-bottom: 45px;
+}
+
+.eyebrow {
+    color: var(--cyan);
+    font-size: 11px;
+    letter-spacing: 3px;
+    margin-bottom: 15px;
+}
+
+.welcome h2 {
+    font-size: clamp(30px, 5vw, 48px);
+    font-weight: 700;
+    margin-bottom: 12px;
+}
+
+.welcome > p:last-child {
+    color: var(--muted);
+    font-size: 15px;
+}
+
+.overview {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+.panel {
+    min-height: 190px;
+    padding: 28px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: linear-gradient(145deg, #14243a, #0d1524);
+    transition: 0.25s ease;
+}
+
+.panel:hover {
+    transform: translateY(-5px);
+    border-color: var(--primary);
+    box-shadow: 0 10px 35px rgba(53, 170, 255, 0.12);
+}
+
+.panel-label {
+    color: var(--cyan);
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+.panel h3 {
+    margin-top: 28px;
+    font-size: 16px;
+    letter-spacing: 1px;
+}
+
+.panel p {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+footer {
+    margin-top: 90px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+footer span {
+    color: var(--cyan);
+    margin: 0 5px;
+}
+
+@media (max-width: 750px) {
+    .overview {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard {
+        padding-top: 45px;
+    }
+
+    .system-status {
+        font-size: 9px;
+    }
+    
+}
+/* =================================
+   MASINGUILLA CONTROL DECK
+   WIDGET SYSTEM
+================================= */
+
+.widgets-section {
+    margin-top: 45px;
+    margin-bottom: 55px;
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 22px;
+}
+
+.section-heading h2 {
+    color: #e8f7ff;
+    font-size: 22px;
+    letter-spacing: 1px;
+}
+
+.section-heading span {
+    color: #36cfff;
+    font-size: 10px;
+    letter-spacing: 3px;
+}
+
+.widgets-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+}
+
+.widget-card {
+    position: relative;
+    overflow: hidden;
+    padding: 25px;
+    min-height: 145px;
+
+    background: linear-gradient(
+        145deg,
+        rgba(18, 38, 65, 0.92),
+        rgba(8, 19, 36, 0.96)
+    );
+
+    border: 1px solid var(--widget-color, #36cfff);
+    border-radius: 15px;
+
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+
+    transition: all 0.3s ease;
+}
+
+.widget-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 3px;
+    height: 100%;
+    background: var(--widget-color, #36cfff);
+    box-shadow: 0 0 15px var(--widget-color, #36cfff);
+}
+
+.widget-card:hover {
+    transform: translateY(-5px);
+    border-color: rgba(54, 207, 255, 0.7);
+    box-shadow: 0 12px 35px rgba(0, 174, 255, 0.12);
+}
+
+.widget-card h3 {
+    color: #e8f7ff;
+    font-size: 17px;
+    margin-bottom: 15px;
+}
+
+.widget-card p {
+    color: #8daec7;
+    font-size: 13px;
+    margin-bottom: 12px;
+}
+
+.widget-card span {
+    color: #36cfff;
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+.edit-button {
+    margin-bottom: 30px;
+}/* MODO EDICIÓN */
+
+.edit-button {
+    padding: 11px 18px;
+    border: 1px solid #36cfff;
+    border-radius: 8px;
+    background: rgba(54, 207, 255, 0.10);
+    color: #36cfff;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.edit-button:hover {
+    background: rgba(54, 207, 255, 0.22);
+    box-shadow: 0 0 15px rgba(54, 207, 255, 0.25);
+}
+
+body.edit-mode .widget-card {
+    border: 1px dashed #36cfff;
+    cursor: move;
+}
+
+body.edit-mode .widget-card::after {
+    content: "MODO EDICIÓN";
+    display: block;
+    margin-top: 15px;
+    color: #36cfff;
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+/* ACCIONES DE WIDGETS */
+
+.widget-actions {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.add-widget-button {
+    padding: 10px 16px;
+    background: rgba(54, 207, 255, 0.12);
+    border: 1px solid rgba(54, 207, 255, 0.45);
+    border-radius: 8px;
+    color: #36cfff;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.add-widget-button:hover {
+    background: rgba(54, 207, 255, 0.25);
+    box-shadow: 0 0 18px rgba(54, 207, 255, 0.2);
+    transform: translateY(-2px);
+}
+/* VENTANA DE CONFIGURACIÓN DE WIDGETS */
+
+.widget-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(2, 8, 18, 0.82);
+    backdrop-filter: blur(8px);
+}
+
+.widget-modal.hidden {
+    display: none;
+}
+
+.widget-modal-content {
+    width: 90%;
+    max-width: 450px;
+    padding: 30px;
+    background: #101f35;
+    border: 1px solid rgba(54, 207, 255, 0.4);
+    border-radius: 16px;
+    box-shadow: 0 0 35px rgba(54, 207, 255, 0.12);
+}
+
+.widget-modal-content h2 {
+    color: #e8f7ff;
+    margin-bottom: 10px;
+}
+
+.widget-modal-content > p {
+    color: #8daec7;
+    font-size: 13px;
+    margin-bottom: 25px;
+}
+
+.widget-modal-content label {
+    display: block;
+    color: #36cfff;
+    font-size: 12px;
+    margin: 18px 0 8px;
+}
+
+.widget-modal-content input,
+.widget-modal-content select {
+    width: 100%;
+    padding: 12px;
+    color: #e8f7ff;
+    background: #0a1628;
+    border: 1px solid rgba(54, 207, 255, 0.25);
+    border-radius: 8px;
+    outline: none;
+}
+
+.widget-modal-content input:focus,
+.widget-modal-content select:focus {
+    border-color: #36cfff;
+}
+
+.widget-modal-content select option {
+    background: #101f35;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.modal-actions button {
+    padding: 11px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+#cancel-widget {
+    color: #a9c5dc;
+    background: transparent;
+    border: 1px solid #40536b;
+}
+
+#save-widget {
+    color: #061321;
+    background: #36cfff;
+    border: none;
+}
+.delete-widget-button {
+    display: none;
+    margin-top: 18px;
+    padding: 9px 14px;
+    color: #ff7185;
+    background: rgba(255, 70, 100, 0.10);
+    border: 1px solid rgba(255, 70, 100, 0.4);
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+body.edit-mode .delete-widget-button {
+    display: inline-block;
+}
+
+.delete-widget-button:hover {
+    background: rgba(255, 70, 100, 0.22);
+}
+/* BOTÓN PARA EDITAR WIDGETS */
+.edit-widget-button {
+    display: none;
+    margin-top: 18px;
+    margin-right: 10px;
+    padding: 9px 14px;
+    color: #36cfff;
+    background: rgba(54, 207, 255, 0.10);
+    border: 1px solid rgba(54, 207, 255, 0.4);
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+body.edit-mode .edit-widget-button {
+    display: inline-block;
+}
+
+.edit-widget-button:hover {
+    background: rgba(54, 207, 255, 0.22);
+}
+/* SELECTOR DE COLOR */
+.widget-modal-content input[type="color"] {
+    width: 100%;
+    height: 50px;
+    padding: 5px;
+    cursor: pointer;
+    border: 1px solid rgba(54, 207, 255, 0.5);
+    border-radius: 8px;
+    background: #0a1628;
+}
+
+.widget-modal-content input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 3px;
+}
+
+.widget-modal-content input[type="color"]::-webkit-color-swatch {
+    border: none;
+    border-radius: 5px;
+}
+/* CENTRO DE OPERACIONES */
+
+.shortcuts-section {
+    margin-top: 45px;
+    margin-bottom: 55px;
+}
+
+.shortcuts-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+}
+
+.shortcut-card {
+    position: relative;
+    padding: 25px;
+    min-height: 170px;
+    background: linear-gradient(
+        145deg,
+        rgba(18, 38, 65, 0.92),
+        rgba(8, 19, 36, 0.96)
+    );
+    border: 1px solid rgba(54, 207, 255, 0.3);
+    border-radius: 15px;
+    transition: 0.3s ease;
+}
+
+.shortcut-card:hover {
+    transform: translateY(-4px);
+    border-color: #36cfff;
+    box-shadow: 0 10px 30px rgba(54, 207, 255, 0.12);
+}
+
+.shortcut-card h3 {
+    color: #e8f7ff;
+    margin-bottom: 12px;
+}
+
+.shortcut-card p {
+    color: #8daec7;
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+
+.shortcut-card button {
+    padding: 10px 14px;
+    color: #36cfff;
+    background: rgba(54, 207, 255, 0.1);
+    border: 1px solid rgba(54, 207, 255, 0.4);
+    border-radius: 7px;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+/* ADMINISTRACIÓN DOCKER */
+
+.docker-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    background: rgba(2, 8, 18, 0.88);
+    backdrop-filter: blur(10px);
+}
+
+.docker-modal.hidden {
+    display: none;
+}
+
+.docker-modal-content {
+    width: 100%;
+    max-width: 900px;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 30px;
+    background: #101f35;
+    border: 1px solid rgba(54, 207, 255, 0.4);
+    border-radius: 16px;
+    box-shadow: 0 0 35px rgba(54, 207, 255, 0.15);
+}
+
+.docker-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.docker-modal-header h2 {
+    color: #e8f7ff;
+}
+
+.docker-modal-header p {
+    color: #8daec7;
+    font-size: 13px;
+    margin-top: 8px;
+}
+
+#close-docker-modal {
+    padding: 10px 15px;
+    color: #ff7185;
+    background: transparent;
+    border: 1px solid #ff7185;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.docker-container-card {
+    padding: 20px;
+    margin-bottom: 15px;
+    background: rgba(8, 19, 36, 0.9);
+    border: 1px solid rgba(54, 207, 255, 0.2);
+    border-radius: 12px;
+}
+
+.docker-container-card h3 {
+    color: #e8f7ff;
+    margin-bottom: 8px;
+}
+
+.docker-container-card p {
+    color: #8daec7;
+    font-size: 12px;
+    margin-bottom: 12px;
+}
+
+.docker-status {
+    color: #36cfff;
+    font-size: 11px;
+    margin-bottom: 15px;
+}
+
+.docker-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.docker-actions button {
+    padding: 9px 13px;
+    border-radius: 7px;
+    cursor: not-allowed;
+    opacity: 0.6;
+    border: 1px solid #40536b;
+    background: #172b43;
+    color: #a9c5dc;
+}
