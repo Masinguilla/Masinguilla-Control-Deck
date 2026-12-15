@@ -565,7 +565,9 @@ function setupPagesAndWidgetCatalog() {
     const pageButtons = [...document.querySelectorAll("[data-page-target]")];
     function selectPage(page) {
         document.querySelectorAll("[data-view]").forEach(view => {
-            view.classList.toggle("hidden", view.dataset.view !== page);
+            const isHidden = view.dataset.view !== page;
+            view.hidden = isHidden;
+            view.classList.toggle("hidden", isHidden);
         });
         pageButtons.forEach(button => button.classList.toggle("active", button.dataset.pageTarget === page));
         if (page === "docker") loadStacks();
