@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261215d">
+    <link rel="stylesheet" href="/style.css?v=20261215f">
 
 </head>
 
@@ -100,15 +100,15 @@
     <main class="dashboard">
 
         <nav class="page-tabs" aria-label="Páginas del panel">
-            <button class="page-tab active" data-page-target="home"><span>⌂</span>Inicio</button>
-            <button class="page-tab" data-page-target="clock"><span>◷</span>Reloj</button>
-            <button class="page-tab" data-page-target="docker"><span>▦</span>Docker</button>
-            <button class="page-tab" data-page-target="homeassistant"><span>⌂</span>Casa</button>
-            <button class="page-tab" data-page-target="media"><span>♫</span>Multimedia</button>
-            <button class="page-tab" data-page-target="nextcloud"><span>☁</span>Nextcloud</button>
-            <button class="page-tab" data-page-target="infrastructure"><span>⌘</span>DNS / Proxy</button>
-            <button class="page-tab" data-page-target="network"><span>⌁</span>Tailscale</button>
-            <button class="page-tab" data-page-target="planner"><span>▣</span>Agenda</button>
+            <button class="page-tab active" data-page-target="home"><span aria-hidden="true">⌂</span><span>Inicio</span></button>
+            <button class="page-tab" data-page-target="clock"><span aria-hidden="true">◷</span><span>Reloj</span></button>
+            <button class="page-tab" data-page-target="docker"><span aria-hidden="true">▦</span><span>Docker</span></button>
+            <button class="page-tab" data-page-target="homeassistant"><span aria-hidden="true">⌂</span><span>Casa</span></button>
+            <button class="page-tab" data-page-target="media"><span aria-hidden="true">♫</span><span>Multimedia</span></button>
+            <button class="page-tab" data-page-target="nextcloud"><span aria-hidden="true">☁</span><span>Nextcloud</span></button>
+            <button class="page-tab" data-page-target="infrastructure"><span aria-hidden="true">⌘</span><span>DNS / Proxy</span></button>
+            <button class="page-tab" data-page-target="network"><span aria-hidden="true">⌁</span><span>Tailscale</span></button>
+            <button class="page-tab" data-page-target="planner"><span aria-hidden="true">▣</span><span>Agenda</span></button>
         </nav>
 
         <div class="page-swipe-toolbar" aria-label="Controles de página">
@@ -121,7 +121,9 @@
         <div id="page-viewport" class="page-viewport" tabindex="0" aria-label="Panel. Desliza hacia los lados para cambiar de página.">
             <div id="page-track" class="page-track">
                 <section id="slide-home" class="swipe-page" data-slide-page="home">
-                    <div class="swipe-page-content" id="page-content-home"></div>
+                    <div class="swipe-page-content home-page-content" id="page-content-home">
+                        <header class="home-page-heading"><div><p class="eyebrow">MASINGUILLA · CONTROL CENTER</p><h2>Estado del servidor</h2></div><span id="metrics-updated">Conectando…</span></header>
+                    </div>
                 </section>
                 <section id="slide-clock" class="swipe-page" data-slide-page="clock">
                     <header class="swipe-page-heading"><p class="eyebrow">HORA Y HERRAMIENTAS</p><h2>Reloj</h2><p>Hora local, alarma, cronómetro y temporizador.</p></header>
@@ -136,7 +138,10 @@
                         <article class="smart-widget alarm-widget" data-widget-id="alarm">
                             <div class="smart-widget-title"><span class="panel-label">DESPERTADOR</span><span class="widget-icon">⏰</span></div>
                             <h3>Alarma diaria</h3>
-                            <div class="alarm-form"><input id="alarm-time" type="time" value="07:00"><button id="alarm-toggle" type="button">Activar alarma</button></div>
+                            <div class="alarm-form"><label>Hora<input id="alarm-time" type="time" value="07:00"></label><label>Tono<select id="alarm-tone"><option value="bell">Campana</option><option value="digital">Digital</option><option value="soft">Suave</option><option value="pulse">Pulso</option></select></label></div>
+                            <div class="alarm-days" aria-label="Días de repetición"><label><input type="checkbox" value="1" data-alarm-day>L</label><label><input type="checkbox" value="2" data-alarm-day>M</label><label><input type="checkbox" value="3" data-alarm-day>X</label><label><input type="checkbox" value="4" data-alarm-day>J</label><label><input type="checkbox" value="5" data-alarm-day>V</label><label><input type="checkbox" value="6" data-alarm-day>S</label><label><input type="checkbox" value="0" data-alarm-day>D</label></div>
+                            <label class="alarm-tomorrow"><input id="alarm-keep-tomorrow" type="checkbox"> Si la desactivo, mantener una alarma para mañana</label>
+                            <div class="widget-controls"><button id="alarm-toggle" type="button">Activar alarma</button><button id="alarm-preview" class="quiet-button" type="button">Probar tono</button></div>
                             <p id="alarm-status" class="widget-subtle">Alarma desactivada</p>
                         </article>
                     </div>
@@ -145,7 +150,7 @@
                 <section id="slide-homeassistant" class="swipe-page" data-slide-page="homeassistant"><div class="swipe-page-content" id="page-content-homeassistant"></div></section>
                 <section id="slide-media" class="swipe-page" data-slide-page="media">
                     <header class="swipe-page-heading"><p class="eyebrow">REPRODUCCIÓN EN EL SERVIDOR</p><h2>Multimedia</h2><p>Navidrome, TeamSpeak y contenido que se reproduce en Jellyfin.</p></header>
-                    <div class="swipe-page-content" id="page-content-media">
+                    <div class="swipe-page-content media-page-content" id="page-content-media">
                         <div class="media-status-grid">
                             <article class="smart-widget jellyfin-now-playing" data-widget-id="jellyfin">
                                 <div class="smart-widget-title"><span class="panel-label">JELLYFIN · AHORA</span><button id="jellyfin-refresh" class="quiet-button" type="button">Actualizar</button></div>
@@ -155,34 +160,21 @@
                                 <div class="smart-widget-title"><span class="panel-label">TEAMSPEAK 3 · BOT</span><span class="widget-icon">◉</span></div>
                                 <h3 id="media-teamspeak-title">Comprobando el bot…</h3><p id="media-teamspeak-detail" class="widget-subtle"></p>
                             </article>
+                            <article class="smart-widget tsbot-card"><div class="smart-widget-title"><span class="panel-label">REPRODUCTOR DEL BOT</span><span id="tsbot-state" class="service-state">Sin configurar</span></div><h3 id="tsbot-track">TS3AudioBot</h3><p id="tsbot-queue" class="widget-subtle">Configura su API en Ubuntu para ver la canción y controlar la cola.</p><div class="tsbot-controls"><button type="button" data-tsbot-action="previous" aria-label="Canción anterior">⏮</button><button type="button" data-tsbot-action="pause">Pausar / seguir</button><button type="button" data-tsbot-action="next" aria-label="Siguiente canción">Siguiente ⏭</button><button type="button" data-tsbot-action="stop">Detener</button></div></article>
                         </div>
                     </div>
                 </section>
                 <section id="slide-nextcloud" class="swipe-page" data-slide-page="nextcloud">
                     <header class="swipe-page-heading"><p class="eyebrow">ARCHIVOS Y COLABORACIÓN</p><h2>Nextcloud</h2><p>Acceso rápido a tu nube personal.</p></header>
-                    <div class="swipe-page-content" id="page-content-nextcloud">
-                        <article class="smart-widget service-link-card" data-widget-id="nextcloud">
-                            <span class="panel-label">TU NUBE</span><h3>Conectar Nextcloud</h3>
-                            <label for="nextcloud-url">Dirección de Nextcloud</label>
-                            <div class="service-url-form"><input id="nextcloud-url" type="url" placeholder="http://192.168.1.8:8080"><button id="save-nextcloud-url" type="button">Guardar</button></div>
-                            <p id="nextcloud-status" class="widget-subtle">Guarda la dirección para abrir tu nube.</p>
-                            <a id="nextcloud-open" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Nextcloud ↗</a>
-                        </article>
+                    <div class="swipe-page-content nextcloud-page-content" id="page-content-nextcloud">
+                        <article class="service-panel nextcloud-panel"><div class="service-panel-heading"><div><span class="panel-label">MI CUENTA</span><h3>Carpetas</h3></div><button id="nextcloud-refresh" class="quiet-button" type="button">Actualizar</button></div><p id="nextcloud-status" class="widget-subtle">Conectando con Nextcloud…</p><div id="nextcloud-folders" class="nextcloud-folders"></div></article>
                     </div>
                 </section>
                 <section id="slide-infrastructure" class="swipe-page" data-slide-page="infrastructure">
                     <header class="swipe-page-heading"><p class="eyebrow">SERVICIOS DE RED</p><h2>DNS y proxy inverso</h2><p>Accesos de administración para tus servicios de red.</p></header>
                     <div class="swipe-page-content infra-link-grid" id="page-content-infrastructure">
-                        <article class="smart-widget service-link-card" data-widget-id="dns">
-                            <span class="panel-label">DNS</span><h3>Administrador DNS</h3><label for="dns-url">Dirección de Pi-hole, AdGuard u otro DNS</label>
-                            <div class="service-url-form"><input id="dns-url" type="url" placeholder="http://192.168.1.8:3000"><button id="save-dns-url" type="button">Guardar</button></div>
-                            <a id="dns-open" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir DNS ↗</a>
-                        </article>
-                        <article class="smart-widget service-link-card" data-widget-id="reverseproxy">
-                            <span class="panel-label">PROXY INVERSO</span><h3>Administrador del proxy</h3><label for="proxy-url">Dirección de Nginx Proxy Manager, Traefik u otro</label>
-                            <div class="service-url-form"><input id="proxy-url" type="url" placeholder="http://192.168.1.8:81"><button id="save-proxy-url" type="button">Guardar</button></div>
-                            <a id="proxy-open" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir proxy ↗</a>
-                        </article>
+                        <article class="service-panel infra-service-card"><div class="service-panel-heading"><div><span class="panel-label">DNS · PUERTO 8080</span><h3>AdGuard Home</h3></div><span id="adguard-state" class="service-state">Consultando</span></div><div class="service-metrics"><span>Consultas</span><strong id="adguard-queries">—</strong><span>Bloqueadas</span><strong id="adguard-blocked">—</strong><span>CPU</span><strong id="adguard-cpu">—</strong><span>RAM</span><strong id="adguard-memory">—</strong></div><p id="adguard-detail" class="widget-subtle"></p><a id="adguard-open" class="widget-link" href="http://192.168.1.8:8080" target="_blank" rel="noopener">Abrir AdGuard ↗</a></article>
+                        <article class="service-panel infra-service-card"><div class="service-panel-heading"><div><span class="panel-label">PROXY INVERSO · PUERTO 81</span><h3>Nginx Proxy Manager</h3></div><span id="nginx-state" class="service-state">Consultando</span></div><div class="service-metrics"><span>CPU</span><strong id="nginx-cpu">—</strong><span>RAM</span><strong id="nginx-memory">—</strong><span>Contenedor</span><strong id="nginx-container">—</strong></div><p id="nginx-detail" class="widget-subtle"></p><a id="nginx-open" class="widget-link" href="http://192.168.1.8:81" target="_blank" rel="noopener">Abrir Nginx ↗</a></article>
                     </div>
                 </section>
                 <section id="slide-network" class="swipe-page" data-slide-page="network"><div class="swipe-page-content" id="page-content-network"></div></section>
@@ -193,11 +185,7 @@
                             <div class="calendar-heading"><button id="calendar-prev" type="button" aria-label="Mes anterior">‹</button><h3 id="calendar-month">Calendario</h3><button id="calendar-next" type="button" aria-label="Mes siguiente">›</button></div>
                             <div class="calendar-grid" id="calendar-grid"></div>
                         </article>
-                        <article class="smart-widget notes-card" data-widget-id="notes">
-                            <span class="panel-label">NOTA DEL DÍA</span><h3 id="selected-date-label">Selecciona una fecha</h3>
-                            <textarea id="calendar-note" rows="8" placeholder="Escribe aquí una cita, recordatorio o nota…"></textarea>
-                            <button id="save-calendar-note" type="button" class="catalog-button">Guardar nota</button><p id="calendar-note-status" class="widget-subtle"></p>
-                        </article>
+                        <article class="smart-widget notes-card" data-widget-id="notes"><span class="panel-label">AGENDA DEL DÍA</span><h3 id="selected-date-label">Selecciona una fecha</h3><div id="calendar-entry-list" class="calendar-entry-list"></div><form id="calendar-entry-form" class="calendar-entry-form"><input id="calendar-entry-title" maxlength="180" placeholder="Añadir tarea o nota…" required><select id="calendar-entry-kind"><option value="task">Tarea</option><option value="note">Nota</option></select><button type="submit" class="catalog-button">Guardar</button></form><p id="calendar-note-status" class="widget-subtle">Se guarda en la base de datos del servidor.</p></article>
                     </div>
                 </section>
             </div>
@@ -227,32 +215,29 @@
 
         <section class="monitor-section" data-view="home">
             <div class="section-heading">
-                <h2>Estado del servidor</h2>
-                <span id="metrics-updated">Conectando…</span>
+                <h2>Uso de recursos</h2>
             </div>
             <div class="monitoring-grid">
                 <article class="panel metric-card" data-metric="cpu" role="button" tabindex="0" aria-label="Ver detalles del procesador">
                     <span class="panel-label">PROCESADOR</span>
-                    <h3 id="cpu-value">--%</h3>
-                    <svg class="sparkline" id="cpu-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
+                    <div class="metric-ring" id="cpu-ring"><strong id="cpu-value">--%</strong></div>
                     <p id="cpu-detail">Esperando datos…</p>
                 </article>
                 <article class="panel metric-card" data-metric="memory" role="button" tabindex="0" aria-label="Ver detalles de memoria RAM">
                     <span class="panel-label">MEMORIA RAM</span>
-                    <h3 id="memory-value">--%</h3>
-                    <svg class="sparkline" id="memory-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
+                    <div class="metric-ring" id="memory-ring"><strong id="memory-value">--%</strong></div>
                     <p id="memory-detail">Esperando datos…</p>
                 </article>
                 <article class="panel metric-card" data-metric="disk" role="button" tabindex="0" aria-label="Ver detalles de almacenamiento">
                     <span class="panel-label">ALMACENAMIENTO</span>
-                    <h3 id="disk-value">--%</h3>
-                    <svg class="sparkline" id="disk-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
+                    <div class="metric-ring" id="disk-ring"><strong id="disk-value">--%</strong></div>
                     <p id="disk-detail">Esperando datos…</p>
                 </article>
-                <article class="panel metric-card">
-                    <span class="panel-label">SERVIDOR</span>
-                    <h3 id="hostname-value">MASINGUILLA</h3>
-                    <p id="uptime-value">Tiempo activo: esperando datos…</p>
+                <article class="panel metric-card server-facts-card">
+                    <span class="panel-label">ACTIVIDAD Y BATERÍA</span>
+                    <h3 id="uptime-value">Tiempo activo: —</h3>
+                    <div class="battery-row"><span>ACPI · Batería</span><strong id="battery-value">No disponible</strong></div>
+                    <div class="battery-track"><span id="battery-bar"></span></div>
                     <p id="load-value">Carga: esperando datos…</p>
                 </article>
                 <article class="panel metric-card teamspeak-card">
@@ -319,6 +304,7 @@
                         <span>:</span>
                         <label><input id="timer-seconds" type="number" min="0" max="59" value="0" aria-label="Segundos"><span>seg</span></label>
                     </div>
+                    <label class="timer-tone-label">Tono del temporizador<select id="timer-tone"><option value="digital">Digital</option><option value="bell">Campana</option><option value="soft">Suave</option><option value="pulse">Pulso</option></select><button id="timer-preview" class="quiet-button" type="button">Probar</button></label>
                     <strong id="timer-display" class="timer-display">05:00</strong>
                     <div class="widget-controls">
                         <button id="timer-toggle" type="button">Iniciar</button>
@@ -365,6 +351,7 @@
                         <span class="panel-label">REPRODUCIENDO</span>
                         <h3 id="music-title">Elige una canción</h3>
                         <p id="music-artist">Busca en tu biblioteca de Navidrome</p>
+                        <p class="music-next-label">A continuación: <strong id="music-next-track">—</strong></p>
                         <div class="music-progress-row"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción"><span id="music-duration">0:00</span></div>
                         <div class="music-controls">
                             <button id="music-previous" type="button" aria-label="Canción anterior">⏮</button>
@@ -414,7 +401,10 @@
                 <p>Servicios agrupados por proyecto Compose, con su estado actual.</p>
                 <button id="refresh-stacks" class="catalog-button" type="button">Actualizar lista</button>
             </div>
-            <div id="stack-grid" class="stack-grid"><p class="muted">Cargando stacks…</p></div>
+            <div class="docker-two-column">
+                <section class="docker-list-panel"><header><h3>Stacks</h3><span id="docker-stack-summary">Consultando…</span></header><div id="stack-grid" class="stack-grid"><p class="muted">Cargando stacks…</p></div></section>
+                <section class="docker-list-panel"><header><h3>Contenedores</h3><span id="docker-container-summary">Consultando…</span></header><div id="docker-containers-container" class="docker-container-list"><p class="muted">Cargando contenedores…</p></div></section>
+            </div>
         </section>
 
         <section id="homeassistant-page" class="content-page hidden" data-view="homeassistant" hidden>
@@ -423,14 +413,11 @@
                 <h2>Home Assistant</h2>
                 <p>Resumen de entidades y accesos de tu casa conectada.</p>
             </div>
-            <div class="smart-widget-grid ha-page-grid">
-                <article class="smart-widget ha-summary-card" data-widget-id="homeassistant">
-                    <span class="panel-label">ESTADO DE LA CASA</span>
-                    <h3 id="ha-page-status">Conectando…</h3>
-                    <div id="ha-stats" class="ha-stats"></div>
-                    <div id="ha-entity-list" class="ha-entity-list"></div>
-                    <a id="ha-page-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a>
-                </article>
+            <div class="ha-page-grid">
+                <article class="smart-widget ha-summary-card"><span class="panel-label">ESTADO DE LA CASA</span><h3 id="ha-page-status">Conectando…</h3><p id="ha-stats" class="widget-subtle">Preparando conexión…</p><a id="ha-page-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a></article>
+                <article class="smart-widget ha-list-card"><h3 class="ha-section-title">Dispositivos</h3><div id="ha-entity-list" class="ha-entity-list"></div></article>
+                <article class="smart-widget ha-list-card"><h3 class="ha-section-title">Automatizaciones</h3><div id="ha-automation-list" class="ha-entity-list"></div></article>
+                <article class="smart-widget ha-list-card"><h3 class="ha-section-title">Próximos eventos</h3><div id="ha-calendar-events" class="ha-calendar-events"></div></article>
             </div>
         </section>
 
@@ -749,7 +736,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261215d"></script>
+    <script src="/app.js?v=20261215f"></script>
 
 </body>
 

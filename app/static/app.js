@@ -15,6 +15,7 @@ let pendingLogin = null;
 let resolveLogin = null;
 const metricHistory = { cpu: [], memory: [], disk: [] };
 let activeMetric = null;
+function setText(id,value){const node=document.getElementById(id);if(node)node.textContent=value;return node;}
 const metricDetails = {
     cpu: { title: "Procesador", unit: "%" },
     memory: { title: "Memoria RAM", unit: "%" },
@@ -445,10 +446,11 @@ function updateMetric(prefix, percent, detail) {
     const description = document.getElementById(prefix + "-detail");
     if (value) value.textContent = percent.toFixed(1) + "%";
     if (description) description.textContent = detail;
+    const ring=document.getElementById(prefix+"-ring");if(ring)ring.style.setProperty("--metric-value",`${Math.max(0,Math.min(100,percent))}%`);
     const history = metricHistory[prefix];
     history.push({ time: Date.now(), value: percent });
     if (history.length > 60) history.shift();
-    drawLineGraph(document.getElementById(prefix + "-chart"), history);
+    const chart=document.getElementById(prefix+"-chart");if(chart)drawLineGraph(chart,history);
 }
 
 async function loadSystemMetrics() {
@@ -463,20 +465,22 @@ async function loadSystemMetrics() {
         metricDetails.cpu.meta = metrics.cpu_count + " núcleos lógicos";
         metricDetails.memory.meta = formatBytes(metrics.memory_used) + " usados de " + formatBytes(metrics.memory_total);
         metricDetails.disk.meta = formatBytes(metrics.disk_used) + " usados de " + formatBytes(metrics.disk_total);
-        document.getElementById("hostname-value").textContent = metrics.hostname;
         document.getElementById("uptime-value").textContent = "Tiempo activo: " + formatUptime(metrics.uptime_seconds);
-        document.getElementById("load-value").textContent =
-            "Carga (1/5/15 min): " + metrics.load_average.map(value => value.toFixed(2)).join(" / ");
+        const batteryValue=document.getElementById("battery-value"),batteryBar=document.getElementById("battery-bar");
+        if(metrics.battery_percent===null){batteryValue.textContent="Sin batería ACPI";batteryBar.style.width="0%";}
+        else{batteryValue.textContent=`${metrics.battery_percent}%${metrics.battery_plugged?" · conectada a corriente":""}`;batteryBar.style.width=`${metrics.battery_percent}%`;}
+        document.getElementById("load-value").textContent="Carga del sistema: "+metrics.load_average.map(value=>value.toFixed(2)).join(" · ");
         document.getElementById("metrics-updated").textContent =
             "Actualizado " + new Date(metrics.updated_at * 1000).toLocaleTimeString();
+        document.getElementById("connection-label").textContent=`CPU ${Math.round(metrics.cpu_percent)}% · RAM ${Math.round(metrics.memory_percent)}%`;
         const detailModal = document.getElementById("metric-detail-modal");
         if (activeMetric && !detailModal.classList.contains("hidden")) {
             openMetricDetail(activeMetric);
         }
-        if (connection) document.getElementById("connection-label").textContent = "SISTEMA EN LÍNEA";
+        if (connection) connection.classList.remove("is-offline");
         document.body.classList.remove("server-offline");
     } catch (error) {
-        if (connection) document.getElementById("connection-label").textContent = "SIN CONEXIÓN";
+        if (connection) {document.getElementById("connection-label").textContent = "Servidor sin conexión";connection.classList.add("is-offline");}
         document.getElementById("metrics-updated").textContent = error.message;
         document.body.classList.add("server-offline");
     }
@@ -495,8 +499,8 @@ function updateClock() {
     });
     document.getElementById("clock-time").textContent = timeText;
     document.getElementById("clock-date").textContent = dateText;
-    document.getElementById("widget-clock-time").textContent = timeText;
-    document.getElementById("widget-clock-date").textContent = dateText;
+    const widgetTime=document.getElementById("widget-clock-time"),widgetDate=document.getElementById("widget-clock-date");
+    if(widgetTime)widgetTime.textContent=timeText;if(widgetDate)widgetDate.textContent=dateText;
     const hour=now.getHours()%12,minute=now.getMinutes(),second=now.getSeconds();
     const hourHand=document.getElementById("analog-hour-hand"),minuteHand=document.getElementById("analog-minute-hand"),secondHand=document.getElementById("analog-second-hand");
     if(hourHand)hourHand.style.transform=`translateX(-50%) rotate(${hour*30+minute*.5}deg)`;
@@ -506,37 +510,66 @@ function updateClock() {
 
 async function loadTeamSpeakStatus() {
     const card = document.querySelector(".teamspeak-card");
+    if(!card)return;
     try {
         const response = await apiFetch("/api/teamspeak");
         if (!response.ok) throw new Error("No se pudo consultar TeamSpeak.");
         const status = await response.json();
         if (!status.available) {
-            document.getElementById("teamspeak-count").textContent = "—";
-            document.getElementById("teamspeak-detail").textContent = status.message;
-            document.getElementById("teamspeak-updated").textContent = "";
-            document.getElementById("media-teamspeak-title").textContent = "TeamSpeak no disponible";
-            document.getElementById("media-teamspeak-detail").textContent = status.message;
+            setText("teamspeak-count","—");setText("teamspeak-detail",status.message);setText("teamspeak-updated","");
+            setText("media-teamspeak-title","TeamSpeak no disponible");setText("media-teamspeak-detail",status.message);
             card.classList.add("is-offline");
             return;
         }
 
-        document.getElementById("teamspeak-count").textContent =
-            status.clients + (status.clients === 1 ? " conectado" : " conectados");
-        document.getElementById("teamspeak-detail").textContent =
-            status.server_name + (status.max_clients ? " · " + status.max_clients + " plazas" : "");
-        document.getElementById("teamspeak-updated").textContent =
-            "Actualizado " + new Date().toLocaleTimeString();
+        setText("teamspeak-count",status.clients + (status.clients === 1 ? " conectado" : " conectados"));
+        setText("teamspeak-detail",status.server_name + (status.max_clients ? " · " + status.max_clients + " plazas" : ""));
+        setText("teamspeak-updated","Actualizado " + new Date().toLocaleTimeString());
         const bot=status.excluded_clients||[];
-        document.getElementById("media-teamspeak-title").textContent=bot.length?"Bot de música conectado":"Bot de música desconectado";
-        document.getElementById("media-teamspeak-detail").textContent=bot.length?bot.map(client=>client.nickname).join(" · ")+" · Usuarios de voz: "+status.clients:"El contador requiere configurar el apodo/UID del bot en el servidor.";
+        setText("media-teamspeak-title",bot.length?"Bot de música conectado":"Bot de música desconectado");
+        setText("media-teamspeak-detail",bot.length?bot.map(client=>client.nickname).join(" · ")+" · Usuarios de voz: "+status.clients:"El contador requiere configurar el apodo/UID del bot en el servidor.");
         card.classList.remove("is-offline");
     } catch (error) {
-        document.getElementById("teamspeak-count").textContent = "—";
-        document.getElementById("teamspeak-detail").textContent = error.message;
-        document.getElementById("media-teamspeak-title").textContent="TeamSpeak no disponible";
-        document.getElementById("media-teamspeak-detail").textContent=error.message;
+        setText("teamspeak-count","—");setText("teamspeak-detail",error.message);
+        setText("media-teamspeak-title","TeamSpeak no disponible");setText("media-teamspeak-detail",error.message);
         card.classList.add("is-offline");
     }
+}
+
+function botResultText(value){
+    if(typeof value==="string")return value.trim();
+    if(value===null||value===undefined)return "Sin información del reproductor.";
+    if(Array.isArray(value))return value.map(botResultText).filter(Boolean).join(" · ");
+    if(typeof value==="object"){
+        if(value.ErrorMessage)return value.ErrorMessage;
+        for(const key of ["Title","title","Song","song","Name","name","Value","value","Current"]){if(value[key]&&typeof value[key]==="string")return value[key];}
+        return JSON.stringify(value);
+    }
+    return String(value);
+}
+
+async function loadTeamSpeakBot(){
+    try{const response=await apiFetch("/api/teamspeak-bot"),data=await response.json();if(!response.ok||data.available===false)throw new Error(data.detail||data.message||"TS3AudioBot no responde.");if(!data.configured){setText("tsbot-state","Sin configurar");setText("tsbot-queue",data.message);return;}setText("tsbot-state","Conectado");setText("tsbot-track",botResultText(data.song)||"Reproducción sin título");setText("tsbot-queue",botResultText(data.queue).slice(0,220));}
+    catch(error){setText("tsbot-state","No disponible");setText("tsbot-queue",error.message);}
+}
+
+async function controlTeamSpeakBot(action){
+    try{const response=await apiFetch(`/api/teamspeak-bot/${action}`,{method:"POST"}),data=await response.json();if(!response.ok)throw new Error(data.detail||"El bot rechazó el control.");setText("tsbot-state","Comando enviado");window.setTimeout(loadTeamSpeakBot,500);}
+    catch(error){setText("tsbot-state","Error");setText("tsbot-queue",error.message);}
+}
+
+async function loadNextcloudFolders(){
+    const list=document.getElementById("nextcloud-folders"),status=document.getElementById("nextcloud-status");list.replaceChildren();status.textContent="Leyendo carpetas…";
+    try{const response=await apiFetch("/api/nextcloud/folders"),data=await response.json();if(!response.ok||data.available===false||!data.configured)throw new Error(data.message||data.detail||"No se pudo conectar con Nextcloud.");status.textContent=`${data.folders.length} carpetas en tu cuenta`;if(!data.folders.length){list.textContent="No hay carpetas en la raíz de tu cuenta.";return;}data.folders.forEach(folder=>{const link=document.createElement("a");link.className="nextcloud-folder";link.href=folder.url;link.target="_blank";link.rel="noopener";const icon=document.createElement("span");icon.textContent="▰";const name=document.createElement("strong");name.textContent=folder.name;link.append(icon,name);list.appendChild(link);});}
+    catch(error){status.textContent=error.message;}
+}
+
+async function loadInfrastructureStatus(){
+    try{const response=await apiFetch("/api/infrastructure"),data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudieron leer los servicios.");
+        const adguard=data.services.adguard,nginx=data.services.nginx;
+        setText("adguard-state",adguard.reachable?"En línea":"Sin conexión");setText("adguard-detail",adguard.stats_error||adguard.message);const stats=adguard.stats||{},sumStats=values=>Array.isArray(values)?values.reduce((sum,value)=>sum+(Number(value)||0),0):(Number(values)||0);setText("adguard-queries",stats.num_dns_queries!==undefined?Number(stats.num_dns_queries).toLocaleString("es-ES"):Array.isArray(stats.dns_queries)?sumStats(stats.dns_queries).toLocaleString("es-ES"):"Sin API");setText("adguard-blocked",stats.num_blocked_filtering!==undefined?Number(stats.num_blocked_filtering).toLocaleString("es-ES"):Array.isArray(stats.blocked_filtering)?sumStats(stats.blocked_filtering).toLocaleString("es-ES"):"—");setText("adguard-cpu",adguard.resources?`${adguard.resources.cpu_percent}%`:"—");setText("adguard-memory",adguard.resources?`${formatBytes(adguard.resources.memory_used)} / ${formatBytes(adguard.resources.memory_limit)}`:"—");
+        setText("nginx-state",nginx.reachable?"En línea":"Sin conexión");setText("nginx-detail",nginx.message);setText("nginx-container",nginx.container_state||"No detectado");setText("nginx-cpu",nginx.resources?`${nginx.resources.cpu_percent}%`:"—");setText("nginx-memory",nginx.resources?`${formatBytes(nginx.resources.memory_used)} / ${formatBytes(nginx.resources.memory_limit)}`:"—");
+    }catch(error){setText("adguard-state","Error");setText("adguard-detail",error.message);setText("nginx-state","Error");setText("nginx-detail",error.message);}
 }
 
 async function loadNavidromeNowPlaying() {
@@ -577,29 +610,16 @@ function setupPagesAndWidgetCatalog() {
     const pageNames={home:"Inicio",clock:"Reloj",docker:"Docker",homeassistant:"Casa",media:"Multimedia",nextcloud:"Nextcloud",infrastructure:"DNS y proxy inverso",network:"Tailscale",planner:"Calendario y notas"};
     const contentFor=page=>document.getElementById("page-content-"+page);
     function move(selector,page){const node=document.querySelector(selector);if(node)contentFor(page).appendChild(node);return node;}
-
-    move(".welcome","home"); move(".shortcuts-section","home"); move(".monitor-section","home");
-    const widgetSection=document.querySelector(".smart-widgets-section");
-    const widgetHeading=widgetSection?.querySelector(".smart-widgets-heading");
-    const sourceGrid=widgetSection?.querySelector(".smart-widget-grid");
-    if(widgetHeading)contentFor("home").appendChild(widgetHeading);
-    const widgetPage={clock:"clock",analogclock:"clock",alarm:"clock",stopwatch:"clock",timer:"clock",tasks:"home",weather:"home",alerts:"home",dockerstacks:"docker",tailscale:"network",homeassistant:"homeassistant"};
-    const grids={};
-    for(const [id,page] of Object.entries(widgetPage)){
-        const widget=sourceGrid?.querySelector(`[data-widget-id="${id}"]`);if(!widget)continue;
-        if(!grids[page]){grids[page]=document.createElement("div");grids[page].className="smart-widget-grid page-widget-grid";contentFor(page).appendChild(grids[page]);}
-        grids[page].appendChild(widget);
-    }
-    if(widgetSection)widgetSection.remove();
+    move(".monitor-section","home");
+    const clockSource=document.querySelector(".smart-widgets-section");
+    ["stopwatch","timer"].forEach(id=>{const card=clockSource?.querySelector(`[data-widget-id="${id}"]`);if(card)contentFor("clock").appendChild(card);});
+    [".welcome",".shortcuts-section",".smart-widgets-section",".widgets-section",".overview",".smart-widgets-heading","#widget-modal","#widget-picker-modal","#docker-modal",".dashboard > footer"].forEach(selector=>document.querySelector(selector)?.remove());
     move("#docker-page","docker"); move("#homeassistant-page","homeassistant"); move("#network-page","network");
     move(".music-section","media");
-    document.querySelector('.smart-widget[data-widget-id="teamspeak"]')?.remove();
     const tsCard=document.querySelector(".teamspeak-card");
     if(tsCard)document.querySelector(".media-status-grid").appendChild(tsCard);
     ["docker-page","homeassistant-page","network-page"].forEach(id=>{const section=document.getElementById(id);if(section){section.hidden=false;section.classList.remove("hidden","content-page");}});
     const metricModal=document.getElementById("metric-detail-modal");if(metricModal)document.querySelector(".dashboard").appendChild(metricModal);
-    const picker=document.getElementById("widget-picker-modal");if(picker)document.querySelector(".dashboard").appendChild(picker);
-    [".widgets-section",".overview","#widget-modal","#docker-modal"].forEach(selector=>document.querySelector(selector)?.remove());
 
     const pageButtons = [...document.querySelectorAll("[data-page-target]")];
     const viewport=document.getElementById("page-viewport");
@@ -619,10 +639,13 @@ function setupPagesAndWidgetCatalog() {
     function selectPage(page) {
         const target=pages.find(item=>item.dataset.slidePage===page);if(!target)return;
         viewport.scrollTo({left:target.offsetLeft,behavior:"smooth"});
-        if (page === "docker") loadStacks();
+        if (page === "docker") {loadStacks();loadDockerContainers();}
         if (page === "network") loadTailscale();
         if (page === "homeassistant") loadHomeAssistant();
-        if (page === "media") {loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();}
+        if (page === "media") {loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();loadTeamSpeakBot();}
+        if (page === "nextcloud") loadNextcloudFolders();
+        if (page === "infrastructure") loadInfrastructureStatus();
+        if (page === "planner") loadPlannerMonth();
     }
     window.setDashboardPage = selectPage;
     pageButtons.forEach(button => button.addEventListener("click", () => selectPage(button.dataset.pageTarget)));
@@ -633,44 +656,23 @@ function setupPagesAndWidgetCatalog() {
     window.addEventListener("resize",updateCurrentPage);
     document.addEventListener("keydown",event=>{if(!["ArrowLeft","ArrowRight"].includes(event.key)||event.target.closest("input,textarea,select,button,a,[contenteditable=true]"))return;const i=pageOrder.indexOf(document.querySelector(".page-tab.active")?.dataset.pageTarget);const next=i+(event.key==="ArrowRight"?1:-1);if(pageOrder[next])selectPage(pageOrder[next]);});
 
-    let visibility = {};
-    try { visibility = JSON.parse(localStorage.getItem(widgetVisibilityKey) || "{}"); } catch (_) { visibility = {}; }
-    function applyVisibility() {
-        document.querySelectorAll("[data-widget-id]").forEach(node => {
-            const id = node.dataset.widgetId;
-            node.classList.toggle("widget-disabled", visibility[id] === false);
-        });
-    }
-    applyVisibility();
-    const openButton = document.getElementById("widget-catalog-button");
-    openButton.addEventListener("click", () => {
-        const modal = document.getElementById("widget-picker-modal");
-        const list = document.getElementById("widget-picker-list");
-        list.replaceChildren();
-        smartWidgets.forEach(([id, title]) => {
-            const label = document.createElement("label");
-            label.className = "widget-picker-option";
-            const checkbox = document.createElement("input");
-            checkbox.type = "checkbox";
-            checkbox.checked = visibility[id] !== false;
-            checkbox.addEventListener("change", () => {
-                visibility[id] = checkbox.checked;
-                localStorage.setItem(widgetVisibilityKey, JSON.stringify(visibility));
-                applyVisibility();
-            });
-            const text = document.createElement("span");
-            text.textContent = title;
-            label.append(checkbox, text);
-            list.appendChild(label);
-        });
-        modal.classList.remove("hidden");
-    });
-    document.getElementById("close-widget-picker").addEventListener("click", () => {
-        document.getElementById("widget-picker-modal").classList.add("hidden");
-    });
     const savedPage=localStorage.getItem("masinguilla-active-page");
     if(savedPage&&pageOrder.includes(savedPage))selectPage(savedPage);else updateCurrentPage();
     document.getElementById("jellyfin-refresh").addEventListener("click",loadJellyfinNowPlaying);
+    document.getElementById("nextcloud-refresh").addEventListener("click",loadNextcloudFolders);
+    document.getElementById("refresh-stacks").addEventListener("click",()=>{loadStacks();loadDockerContainers();});
+    document.querySelectorAll("[data-tsbot-action]").forEach(button=>button.addEventListener("click",()=>controlTeamSpeakBot(button.dataset.tsbotAction)));
+    setupDraggableCards();
+}
+
+function setupDraggableCards(){
+    const selector=".swipe-page .metric-card,.swipe-page .smart-widget,.swipe-page .service-panel,.swipe-page .device-card";
+    const restore=()=>{document.querySelectorAll(selector).forEach((card,index)=>{card.dataset.dragKey=card.id||card.dataset.dragKey||`card-${index}`;card.dataset.dragCard="true";card.draggable=document.body.classList.contains("edit-mode");const parent=card.parentElement,key="masinguilla-card-order:"+(parent.id||parent.className);let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||"[]");}catch{}if(saved.length){const ordered=[...parent.children].sort((a,b)=>{const ai=saved.indexOf(a.dataset.dragKey),bi=saved.indexOf(b.dataset.dragKey);return (ai<0?999:ai)-(bi<0?999:bi);});ordered.forEach(item=>parent.appendChild(item));}});};
+    restore();new MutationObserver(restore).observe(document.body,{attributes:true,attributeFilter:["class"]});
+    let dragged=null;document.addEventListener("dragstart",event=>{const card=event.target.closest(selector);if(!document.body.classList.contains("edit-mode")||!card)return;dragged=card;card.classList.add("dragging");event.dataTransfer.effectAllowed="move";});
+    document.addEventListener("dragend",()=>{dragged?.classList.remove("dragging");dragged=null;});
+    document.addEventListener("dragover",event=>{const target=event.target.closest(selector);if(dragged&&target&&target!==dragged&&target.parentElement===dragged.parentElement)event.preventDefault();});
+    document.addEventListener("drop",event=>{const target=event.target.closest(selector);if(!dragged||!target||target===dragged||target.parentElement!==dragged.parentElement)return;event.preventDefault();const parent=target.parentElement,after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;parent.insertBefore(dragged,after?target.nextSibling:target);localStorage.setItem("masinguilla-card-order:"+(parent.id||parent.className),JSON.stringify([...parent.children].map(card=>card.dataset.dragKey)));});
 }
 
 async function loadTasks() {
@@ -776,32 +778,32 @@ async function loadAlerts() {
 
 async function loadHomeAssistant() {
     try {
-        const response=await apiFetch("/api/homeassistant"); const data=await response.json();
-        const summary=document.getElementById("ha-summary"), status=document.getElementById("ha-page-status"), stats=document.getElementById("ha-stats");
-        if (!response.ok || !data.configured || data.available === false) { const message=data.message || data.detail || "Home Assistant no está disponible."; summary.textContent=message; status.textContent=message; stats.replaceChildren(); document.getElementById("ha-entity-list").replaceChildren(); return; }
-        summary.textContent=`${data.entities} entidades · ${data.lights.on} luces encendidas`;
-        status.textContent="Conectado"; stats.textContent=`${data.entities} entidades · ${data.lights.on}/${data.lights.total} luces encendidas · ${data.switches.on}/${data.switches.total} interruptores activos · ${data.unavailable} no disponibles`;
-        ["ha-open-link","ha-page-link"].forEach(id => { const link=document.getElementById(id); link.href=data.url; link.classList.remove("hidden"); });
-        await loadHomeAssistantEntities();
-    } catch (error) { document.getElementById("ha-summary").textContent=error.message; document.getElementById("ha-page-status").textContent=error.message; }
+        const response=await apiFetch("/api/homeassistant");const data=await response.json();
+        const stats=document.getElementById("ha-stats");
+        if(!response.ok||!data.configured||data.available===false){const message=data.message||data.detail||"Home Assistant no está disponible.";setText("ha-page-status",message);stats.textContent=message;document.getElementById("ha-entity-list").textContent="Configura HOME_ASSISTANT_URL y HOME_ASSISTANT_TOKEN en Ubuntu para consultar dispositivos.";document.getElementById("ha-automation-list").replaceChildren();document.getElementById("ha-calendar-events").replaceChildren();return;}
+        setText("ha-page-status","Conectado · automatizaciones: "+data.automations+" · calendarios: "+data.calendars);stats.textContent=`${data.entities} entidades · ${data.lights.on}/${data.lights.total} luces encendidas · ${data.switches.on}/${data.switches.total} interruptores activos · ${data.unavailable} no disponibles`;
+        const link=document.getElementById("ha-page-link");link.href=data.url;link.classList.remove("hidden");
+        await Promise.all([loadHomeAssistantEntities(),loadHomeAssistantCalendar()]);
+    }catch(error){setText("ha-page-status",error.message);setText("ha-stats",error.message);}
 }
 
 async function loadHomeAssistantEntities() {
-    const list=document.getElementById("ha-entity-list");
+    const devices=document.getElementById("ha-entity-list"),automations=document.getElementById("ha-automation-list");
     try {
         const response=await apiFetch("/api/homeassistant/entities"); const data=await response.json();
         if(!response.ok) throw new Error(data.detail || "No se pudieron consultar las entidades.");
-        list.replaceChildren();
-        if(!data.entities.length){list.textContent="No hay luces o interruptores disponibles.";return;}
-        data.entities.forEach(entity=>{
-            const row=document.createElement("div"); row.className="ha-entity-row";
-            const name=document.createElement("span"); name.textContent=entity.name;
-            const state=document.createElement("span"); state.className="ha-entity-state"; state.textContent=entity.state==="on"?"Encendido":entity.state;
-            const toggle=document.createElement("button"); toggle.type="button"; toggle.textContent=entity.state==="on"?"Apagar":"Encender"; toggle.disabled=["unavailable","unknown"].includes(entity.state);
-            toggle.addEventListener("click",async()=>{toggle.disabled=true;try{const result=await apiFetch(`/api/homeassistant/entities/${encodeURIComponent(entity.entity_id)}/toggle`,{method:"POST"});const answer=await result.json();if(!result.ok)throw new Error(answer.detail||"No se pudo controlar el dispositivo.");setTimeout(loadHomeAssistant,500);}catch(error){toggle.disabled=false;toggle.title=error.message;}});
-            row.append(name,state,toggle);list.appendChild(row);
-        });
-    } catch(error) { list.textContent=error.message; }
+        devices.replaceChildren();automations.replaceChildren();
+        const deviceEntities=data.entities.filter(entity=>entity.domain!=="automation"),automationEntities=data.entities.filter(entity=>entity.domain==="automation");
+        const render=(entity,list)=>{const row=document.createElement("div");row.className="ha-entity-row";const name=document.createElement("span");name.textContent=entity.name;const state=document.createElement("span");state.className="ha-entity-state";state.textContent=entity.state==="on"?"Encendido":entity.state;const controllable=["light","switch","input_boolean","fan","automation","cover"].includes(entity.domain);row.append(name,state);if(controllable){const button=document.createElement("button");button.type="button";button.textContent=entity.domain==="automation"?(entity.state==="on"?"Desactivar":"Habilitar"):(entity.state==="on"?"Apagar":"Encender");button.disabled=["unavailable","unknown"].includes(entity.state);button.addEventListener("click",async()=>{button.disabled=true;try{const result=await apiFetch(`/api/homeassistant/entities/${encodeURIComponent(entity.entity_id)}/toggle`,{method:"POST"});const answer=await result.json();if(!result.ok)throw new Error(answer.detail||"No se pudo controlar el dispositivo.");setTimeout(loadHomeAssistant,500);}catch(error){button.disabled=false;button.title=error.message;}});row.appendChild(button);}list.appendChild(row);};
+        if(!deviceEntities.length)devices.textContent="No se encontraron dispositivos de luz, interruptor, clima o cubierta.";else deviceEntities.forEach(entity=>render(entity,devices));
+        if(!automationEntities.length)automations.textContent="No se encontraron automatizaciones.";else automationEntities.forEach(entity=>render(entity,automations));
+    }catch(error){devices.textContent=error.message;automations.textContent=error.message;}
+}
+
+async function loadHomeAssistantCalendar(){
+    const list=document.getElementById("ha-calendar-events");list.replaceChildren();
+    try{const response=await apiFetch("/api/homeassistant/calendar?days=21"),data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo leer el calendario de Home Assistant.");if(!data.calendars.length){list.textContent="No hay entidades de calendario configuradas en Home Assistant.";return;}if(!data.events.length){list.textContent="No hay eventos en los próximos 21 días.";return;}data.events.slice(0,30).forEach(event=>{const row=document.createElement("div");row.className="ha-calendar-event";const start=event.start?.dateTime||event.start?.date||"";const date=new Date(start);const when=Number.isNaN(date.getTime())?start:date.toLocaleString("es-ES",{weekday:"short",day:"numeric",month:"short",hour:event.start?.dateTime?"2-digit":undefined,minute:event.start?.dateTime?"2-digit":undefined});const title=document.createElement("strong");title.textContent=event.summary||"Evento";const detail=document.createElement("span");detail.textContent=`${when} · ${event.calendar}`;row.append(title,detail);list.appendChild(row);});}
+    catch(error){list.textContent=error.message;}
 }
 
 async function loadStacks() {
@@ -809,7 +811,7 @@ async function loadStacks() {
     try {
         const response=await apiFetch("/api/docker/stacks"); const stacks=await response.json(); if (!response.ok) throw new Error(stacks.detail || "No se pudieron cargar los stacks.");
         const total=stacks.reduce((sum,stack)=>sum+stack.total,0), running=stacks.reduce((sum,stack)=>sum+stack.running,0);
-        document.getElementById("stack-widget-summary").textContent=`${stacks.length} stacks · ${running}/${total} contenedores activos`;
+        document.getElementById("docker-stack-summary").textContent=`${stacks.length} stacks · ${running}/${total} activos`;
         grid.replaceChildren(); if (!stacks.length) { grid.textContent="No hay proyectos Docker detectados."; return; }
         stacks.forEach(stack => {
             const card=document.createElement("article"); card.className="stack-card";
@@ -818,31 +820,21 @@ async function loadStacks() {
             const summary=document.createElement("span"); summary.textContent=`${stack.running}/${stack.total} activos`;
             heading.append(name,summary); card.appendChild(heading);
             stack.containers.forEach(item => {
-                const service=document.createElement("div"); service.className="stack-container";
-                const line=document.createElement("div"); line.className="stack-service";
-                const label=document.createElement("span"); label.textContent=item.service || item.name;
-                const state=document.createElement("span"); state.className=item.state==="running"?"state-running":"state-stopped"; state.textContent=item.state;
-                line.append(label,state); service.appendChild(line);
-                const image=document.createElement("p"); image.className="stack-image"; image.textContent=item.image; service.appendChild(image);
-                const actions=document.createElement("div"); actions.className="stack-actions";
-                const options=item.state==="running"?[["restart","Reiniciar"],["stop","Detener"]]:[["start","Iniciar"]];
-                options.forEach(([action,title])=>{const button=document.createElement("button");button.type="button";button.textContent=title;button.addEventListener("click",async()=>{if(action==="stop"&&!confirm(`¿Detener ${item.name}?`))return;actions.querySelectorAll("button").forEach(control=>control.disabled=true);try{const result=await apiFetch(`/api/docker/containers/${encodeURIComponent(item.id)}/${action}`,{method:"POST"});const answer=await result.json().catch(()=>({}));if(!result.ok)throw new Error(answer.detail||"Docker rechazó la acción.");await loadStacks();}catch(error){alert(error.message);actions.querySelectorAll("button").forEach(control=>control.disabled=false);}});actions.appendChild(button);});
-                service.appendChild(actions);card.appendChild(service);
+                const service=document.createElement("span");service.className="stack-service-pill";service.textContent=`${item.service||item.name} · ${item.state}`;service.classList.toggle("state-running",item.state==="running");service.classList.toggle("state-stopped",item.state!=="running");card.appendChild(service);
             });
             grid.appendChild(card);
         });
-    } catch(error) { grid.textContent=error.message; document.getElementById("stack-widget-summary").textContent=error.message; }
+    } catch(error) { grid.textContent=error.message; document.getElementById("docker-stack-summary").textContent=error.message; }
 }
 
 async function loadTailscale() {
     const list=document.getElementById("tailscale-list"), summary=document.getElementById("tailscale-summary");
     try {
         const response=await apiFetch("/api/tailscale"); const data=await response.json();
-        if (!response.ok || !data.available) { const message=data.message||data.detail||"Tailscale no está disponible.";summary.textContent=message;document.getElementById("tailscale-widget-summary").textContent=message;return; }
-        summary.textContent=`${data.online} conectados de ${data.total} equipos · servidor ${data.self}`; list.replaceChildren();
-        document.getElementById("tailscale-widget-summary").textContent=`${data.online} de ${data.total} equipos conectados`;
-        data.devices.forEach(device => { const card=document.createElement("article"); card.className="device-card"; const name=document.createElement("h3"); name.textContent=device.name; const detail=document.createElement("p"); detail.textContent=[device.user,device.os,device.ips.join(" · ")].filter(Boolean).join(" · "); const state=document.createElement("span"); state.className=device.online?"state-running":"state-stopped"; state.textContent=device.online?"En línea":"Desconectado"; card.append(name,detail,state); list.appendChild(card); });
-    } catch(error) { summary.textContent=error.message; }
+        if (!response.ok || !data.available) { const message=data.message||data.detail||"Tailscale no está disponible.";summary.textContent=message;list.replaceChildren();return; }
+        summary.textContent=`${data.online} activos de ${data.total} equipos · este servidor: ${data.self}`; list.replaceChildren();
+        data.devices.forEach(device => { const card=document.createElement("article"); card.className="device-card"; const name=document.createElement("h3"); name.textContent=device.name; const detail=document.createElement("p"); detail.textContent=[device.user,device.os,...(device.ips||[]),!device.online&&device.last_seen?`Visto: ${device.last_seen}`:""].filter(Boolean).join(" · "); const state=document.createElement("span"); state.className=device.online?"state-running":"state-stopped"; state.textContent=device.online?"Activa ahora":"Desconectada"; card.append(name,detail,state); list.appendChild(card); });
+    } catch(error) { summary.textContent=error.message;list.replaceChildren(); }
 }
 
 let musicQueue=[];
@@ -870,7 +862,7 @@ async function loadMusicSongs(url) {
     try {
         const response=await apiFetch(url); const data=await response.json();
         if(!response.ok) throw new Error(data.detail||"No se pudo consultar Navidrome.");
-        musicQueue=data.songs||[]; musicQueueIndex=-1; results.replaceChildren();
+        musicQueue=data.songs||[]; musicQueueIndex=-1; results.replaceChildren();setText("music-next-track",musicQueue[0]?.title||"—");
         if(!musicQueue.length){results.innerHTML="<p class='muted'>No se encontraron canciones.</p>";return;}
         musicQueue.forEach((song,index)=>{
             const row=document.createElement("button"); row.type="button"; row.className="music-result";
@@ -898,6 +890,7 @@ async function playMusicSong(index) {
     if(index<0||index>=musicQueue.length)return;
     const song=musicQueue[index], audio=document.getElementById("music-audio"), errorNode=document.getElementById("music-error");
     musicQueueIndex=index;errorNode.textContent="";
+    setText("music-next-track",musicQueue[index+1]?.title||"Fin de la lista");
     document.getElementById("music-title").textContent=song.title||"Sin título";
     document.getElementById("music-artist").textContent=[song.artist,song.album].filter(Boolean).join(" · ");
     const cover=document.getElementById("music-cover");
@@ -933,64 +926,73 @@ function setupMusicPlayer() {
 }
 
 function setupTimers() {
-    let watchStart=Number(localStorage.getItem("masinguilla-watch-start")||0), watchElapsed=Number(localStorage.getItem("masinguilla-watch-elapsed")||0);
-    let watchRunning=!!watchStart;
-    document.getElementById("stopwatch-toggle").textContent=watchRunning?"Pausar":"Iniciar";
-    const formatWatch=ms=>{const tenths=Math.floor(ms/100);return `${String(Math.floor(tenths/600)).padStart(2,"0")}:${String(Math.floor(tenths/10)%60).padStart(2,"0")}.${tenths%10}`;};
-    const renderWatch=()=>document.getElementById("stopwatch-display").textContent=formatWatch(watchElapsed+(watchRunning?Date.now()-watchStart:0));
-    document.getElementById("stopwatch-toggle").addEventListener("click", event=>{ if(watchRunning){watchElapsed+=Date.now()-watchStart;watchStart=0;watchRunning=false;}else{watchStart=Date.now();watchRunning=true;} localStorage.setItem("masinguilla-watch-start",String(watchStart));localStorage.setItem("masinguilla-watch-elapsed",String(watchElapsed));event.currentTarget.textContent=watchRunning?"Pausar":"Continuar";renderWatch(); });
-    document.getElementById("stopwatch-reset").addEventListener("click",()=>{watchStart=0;watchElapsed=0;watchRunning=false;localStorage.removeItem("masinguilla-watch-start");localStorage.setItem("masinguilla-watch-elapsed","0");document.getElementById("stopwatch-toggle").textContent="Iniciar";renderWatch();});
-    const minutesInput=document.getElementById("timer-minutes"), secondsInput=document.getElementById("timer-seconds"), timerDisplay=document.getElementById("timer-display"), timerToggle=document.getElementById("timer-toggle");
-    let endAt=Number(localStorage.getItem("masinguilla-timer-end")||0);
-    let savedRemaining=localStorage.getItem("masinguilla-timer-remaining");
-    if(savedRemaining==="0"){localStorage.removeItem("masinguilla-timer-remaining");savedRemaining=null;}
-    let remaining=savedRemaining===null?0:Number(savedRemaining);
-    let finished=false;
-    let alarmContext=null;
+    let context=null;const audioContext=()=>{if(!context){const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx)context=new Ctx();}return context;};
+    const patterns={bell:[880,1175,880],digital:[660,880,1046],soft:[523,659,784],pulse:[440,440,880,440]};
+    const playTone=async tone=>{const ctx=audioContext();if(!ctx)return;if(ctx.state==="suspended")await ctx.resume();const notes=patterns[tone]||patterns.bell;notes.forEach((frequency,index)=>{const at=ctx.currentTime+index*.23,osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=tone==="soft"?"sine":"triangle";osc.frequency.value=frequency;gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.16,at+.025);gain.gain.exponentialRampToValueAtTime(.0001,at+.19);osc.connect(gain);gain.connect(ctx.destination);osc.start(at);osc.stop(at+.2);});if(navigator.vibrate)navigator.vibrate([180,90,180]);};
+    const todayKey=()=>localDateKey(new Date());
+    let watchStart=Number(localStorage.getItem("masinguilla-watch-start")||0),watchElapsed=Number(localStorage.getItem("masinguilla-watch-elapsed")||0),watchRunning=!!watchStart;
+    const watchButton=document.getElementById("stopwatch-toggle"),watchDisplay=document.getElementById("stopwatch-display");
+    const formatWatch=ms=>{const tenth=Math.floor(ms/100);return `${String(Math.floor(tenth/600)).padStart(2,"0")}:${String(Math.floor(tenth/10)%60).padStart(2,"0")}.${tenth%10}`;};
+    const renderWatch=()=>watchDisplay.textContent=formatWatch(watchElapsed+(watchRunning?Date.now()-watchStart:0));
+    watchButton.textContent=watchRunning?"Pausar":"Iniciar";
+    watchButton.addEventListener("click",()=>{if(watchRunning){watchElapsed+=Date.now()-watchStart;watchStart=0;watchRunning=false;}else{watchStart=Date.now();watchRunning=true;}localStorage.setItem("masinguilla-watch-start",String(watchStart));localStorage.setItem("masinguilla-watch-elapsed",String(watchElapsed));watchButton.textContent=watchRunning?"Pausar":"Continuar";renderWatch();});
+    document.getElementById("stopwatch-reset").addEventListener("click",()=>{watchStart=0;watchElapsed=0;watchRunning=false;localStorage.removeItem("masinguilla-watch-start");localStorage.setItem("masinguilla-watch-elapsed","0");watchButton.textContent="Iniciar";renderWatch();});
+
+    const minutesInput=document.getElementById("timer-minutes"),secondsInput=document.getElementById("timer-seconds"),timerDisplay=document.getElementById("timer-display"),timerToggle=document.getElementById("timer-toggle"),timerTone=document.getElementById("timer-tone");
+    timerTone.value=localStorage.getItem("masinguilla-timer-tone")||"digital";timerTone.addEventListener("change",()=>localStorage.setItem("masinguilla-timer-tone",timerTone.value));document.getElementById("timer-preview").addEventListener("click",()=>playTone(timerTone.value));
+    let endAt=Number(localStorage.getItem("masinguilla-timer-end")||0),savedRemaining=localStorage.getItem("masinguilla-timer-remaining"),remaining=savedRemaining===null?0:Number(savedRemaining),finished=false;
+    if(savedRemaining==="0"){localStorage.removeItem("masinguilla-timer-remaining");savedRemaining=null;remaining=0;}
     const configuredSeconds=()=>Math.max(0,Math.min(999,Number(minutesInput.value)||0))*60+Math.max(0,Math.min(59,Number(secondsInput.value)||0));
-    const formatTimer=total=>`${String(Math.floor(total/60)).padStart(2,"0")}:${String(total%60).padStart(2,"0")}`;
-    const playTimerAlarm=()=>{
-        if(navigator.vibrate) navigator.vibrate([250,120,250,120,500]);
-        if(!alarmContext) return;
-        [0,0.35,0.7].forEach(delay=>{const oscillator=alarmContext.createOscillator(),gain=alarmContext.createGain();oscillator.frequency.value=880;gain.gain.setValueAtTime(0.0001,alarmContext.currentTime+delay);gain.gain.exponentialRampToValueAtTime(0.16,alarmContext.currentTime+delay+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,alarmContext.currentTime+delay+0.2);oscillator.connect(gain);gain.connect(alarmContext.destination);oscillator.start(alarmContext.currentTime+delay);oscillator.stop(alarmContext.currentTime+delay+0.22);});
-    };
-    const alarmTime=document.getElementById("alarm-time"), alarmToggle=document.getElementById("alarm-toggle"), alarmStatus=document.getElementById("alarm-status");
-    let dailyAlarmTime=localStorage.getItem("masinguilla-daily-alarm-time")||"07:00";
-    let dailyAlarmEnabled=localStorage.getItem("masinguilla-daily-alarm-enabled")==="true";
-    let lastAlarmDate=localStorage.getItem("masinguilla-daily-alarm-last")||"";
-    alarmTime.value=dailyAlarmTime;
-    const renderAlarm=()=>{alarmToggle.textContent=dailyAlarmEnabled?"Desactivar alarma":"Activar alarma";alarmStatus.textContent=dailyAlarmEnabled?`Alarma diaria activa a las ${dailyAlarmTime}. Deja esta página abierta para que suene.`:"Alarma desactivada.";};
-    alarmTime.addEventListener("change",()=>{dailyAlarmTime=alarmTime.value;localStorage.setItem("masinguilla-daily-alarm-time",dailyAlarmTime);renderAlarm();});
-    alarmToggle.addEventListener("click",async()=>{dailyAlarmEnabled=!dailyAlarmEnabled;if(dailyAlarmEnabled){dailyAlarmTime=alarmTime.value||"07:00";localStorage.setItem("masinguilla-daily-alarm-time",dailyAlarmTime);if(!alarmContext&&window.AudioContext)alarmContext=new AudioContext();if(alarmContext?.state==="suspended")await alarmContext.resume();}localStorage.setItem("masinguilla-daily-alarm-enabled",String(dailyAlarmEnabled));renderAlarm();});
-    renderAlarm();
-    const renderTimer=()=>{
-        const total=endAt?Math.max(0,Math.ceil((endAt-Date.now())/1000)):(finished?0:(savedRemaining!==null?remaining:configuredSeconds()));
-        timerDisplay.textContent=formatTimer(total);
-        if(endAt&&total===0){endAt=0;remaining=0;finished=true;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");timerToggle.textContent="Terminado";timerToggle.disabled=true;timerDisplay.classList.add("timer-finished");playTimerAlarm();}
-    };
-    minutesInput.addEventListener("input",()=>{if(!endAt&&savedRemaining===null) renderTimer();});
-    secondsInput.addEventListener("input",()=>{if(!endAt&&savedRemaining===null) renderTimer();});
-    timerToggle.addEventListener("click",async()=>{
-        if(endAt){remaining=Math.max(0,Math.ceil((endAt-Date.now())/1000));endAt=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining",String(remaining));savedRemaining=String(remaining);timerToggle.textContent="Continuar";}
-        else {const duration=savedRemaining===null?configuredSeconds():remaining;if(duration<1){timerDisplay.textContent="Indica un tiempo";return;}if(!alarmContext&&window.AudioContext){alarmContext=new AudioContext();}if(alarmContext?.state==="suspended") await alarmContext.resume();endAt=Date.now()+duration*1000;remaining=0;finished=false;localStorage.setItem("masinguilla-timer-end",String(endAt));localStorage.removeItem("masinguilla-timer-remaining");savedRemaining=null;timerToggle.disabled=false;timerToggle.textContent="Pausar";timerDisplay.classList.remove("timer-finished");}
-        renderTimer();
-    });
+    const formatTimer=value=>`${String(Math.floor(value/60)).padStart(2,"0")}:${String(value%60).padStart(2,"0")}`;
+    const renderTimer=()=>{const value=endAt?Math.max(0,Math.ceil((endAt-Date.now())/1000)):(finished?0:(savedRemaining!==null?remaining:configuredSeconds()));timerDisplay.textContent=formatTimer(value);if(endAt&&value===0){endAt=0;remaining=0;finished=true;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");timerToggle.textContent="Terminado";timerToggle.disabled=true;timerDisplay.classList.add("timer-finished");playTone(timerTone.value);}};
+    minutesInput.addEventListener("input",()=>{if(!endAt&&savedRemaining===null)renderTimer();});secondsInput.addEventListener("input",()=>{if(!endAt&&savedRemaining===null)renderTimer();});
+    timerToggle.addEventListener("click",async()=>{if(endAt){remaining=Math.max(0,Math.ceil((endAt-Date.now())/1000));endAt=0;localStorage.removeItem("masinguilla-timer-end");localStorage.setItem("masinguilla-timer-remaining",String(remaining));savedRemaining=String(remaining);timerToggle.textContent="Continuar";}else{const duration=savedRemaining===null?configuredSeconds():remaining;if(duration<1){timerDisplay.textContent="Indica un tiempo";return;}await audioContext()?.resume();endAt=Date.now()+duration*1000;remaining=0;finished=false;localStorage.setItem("masinguilla-timer-end",String(endAt));localStorage.removeItem("masinguilla-timer-remaining");savedRemaining=null;timerToggle.disabled=false;timerToggle.textContent="Pausar";timerDisplay.classList.remove("timer-finished");}renderTimer();});
     document.getElementById("timer-reset").addEventListener("click",()=>{endAt=0;remaining=0;savedRemaining=null;finished=false;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");timerToggle.disabled=false;timerToggle.textContent="Iniciar";timerDisplay.classList.remove("timer-finished");renderTimer();});
-    if(endAt) timerToggle.textContent="Pausar"; else if(savedRemaining!==null) timerToggle.textContent="Continuar";
-    const checkDailyAlarm=()=>{if(!dailyAlarmEnabled)return;const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;if(`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`===dailyAlarmTime&&lastAlarmDate!==today){lastAlarmDate=today;localStorage.setItem("masinguilla-daily-alarm-last",today);alarmStatus.textContent=`Alarma sonando · ${dailyAlarmTime}`;playTimerAlarm();}};
-    renderWatch();renderTimer();window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();checkDailyAlarm();},250);
+    if(endAt)timerToggle.textContent="Pausar";else if(savedRemaining!==null)timerToggle.textContent="Continuar";renderWatch();renderTimer();
+
+    const alarmTime=document.getElementById("alarm-time"),alarmTone=document.getElementById("alarm-tone"),alarmToggle=document.getElementById("alarm-toggle"),alarmStatus=document.getElementById("alarm-status"),keepTomorrow=document.getElementById("alarm-keep-tomorrow");
+    let alarmTimeValue=localStorage.getItem("masinguilla-alarm-time")||"07:00",alarmEnabled=localStorage.getItem("masinguilla-alarm-enabled")==="true",alarmDays=[];try{alarmDays=JSON.parse(localStorage.getItem("masinguilla-alarm-days")||"[1,2,3,4,5]");}catch{alarmDays=[1,2,3,4,5];}let alarmTomorrow=localStorage.getItem("masinguilla-alarm-tomorrow")||"",lastAlarmDate=localStorage.getItem("masinguilla-alarm-last")||"";
+    alarmTime.value=alarmTimeValue;alarmTone.value=localStorage.getItem("masinguilla-alarm-tone")||"bell";keepTomorrow.checked=localStorage.getItem("masinguilla-alarm-keep-tomorrow")==="true";
+    document.querySelectorAll("[data-alarm-day]").forEach(box=>{box.checked=alarmDays.includes(Number(box.value));box.addEventListener("change",()=>{alarmDays=[...document.querySelectorAll("[data-alarm-day]:checked")].map(item=>Number(item.value));localStorage.setItem("masinguilla-alarm-days",JSON.stringify(alarmDays));renderAlarm();});});
+    function renderAlarm(){const dayNames=["D","L","M","X","J","V","S"],days=[...document.querySelectorAll("[data-alarm-day]:checked")].map(box=>dayNames[Number(box.value)]).join(" ");alarmToggle.textContent=alarmEnabled?"Desactivar alarma":"Activar alarma";alarmStatus.textContent=alarmEnabled?`Activa ${alarmTimeValue} · ${days||"elige los días"}. El navegador debe permanecer abierto.`:alarmTomorrow?`Desactivada; sonará mañana una vez a las ${alarmTimeValue}.`:"Alarma desactivada.";}
+    alarmTime.addEventListener("change",()=>{alarmTimeValue=alarmTime.value;localStorage.setItem("masinguilla-alarm-time",alarmTimeValue);renderAlarm();});alarmTone.addEventListener("change",()=>localStorage.setItem("masinguilla-alarm-tone",alarmTone.value));keepTomorrow.addEventListener("change",()=>localStorage.setItem("masinguilla-alarm-keep-tomorrow",String(keepTomorrow.checked)));document.getElementById("alarm-preview").addEventListener("click",()=>playTone(alarmTone.value));
+    alarmToggle.addEventListener("click",async()=>{if(alarmEnabled){alarmEnabled=false;if(keepTomorrow.checked){const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);alarmTomorrow=localDateKey(tomorrow);localStorage.setItem("masinguilla-alarm-tomorrow",alarmTomorrow);}}else{alarmEnabled=true;alarmTomorrow="";localStorage.removeItem("masinguilla-alarm-tomorrow");await audioContext()?.resume();}localStorage.setItem("masinguilla-alarm-enabled",String(alarmEnabled));renderAlarm();});renderAlarm();
+    const checkAlarm=()=>{const now=new Date(),today=todayKey(),clock=`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`,once=alarmTomorrow===today,repeats=alarmEnabled&&alarmDays.includes(now.getDay());if((once||repeats)&&clock===alarmTimeValue&&lastAlarmDate!==today){lastAlarmDate=today;localStorage.setItem("masinguilla-alarm-last",today);if(once){alarmTomorrow="";localStorage.removeItem("masinguilla-alarm-tomorrow");}alarmStatus.textContent=`Alarma sonando · ${alarmTimeValue}`;playTone(alarmTone.value);}};
+    window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();checkAlarm();},250);
 }
 
 function localDateKey(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;}
 
+let plannerMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),plannerSelectedDate=localDateKey(new Date()),plannerItems=[];
+
+async function loadPlannerMonth(){
+    const start=localDateKey(plannerMonth),last=new Date(plannerMonth.getFullYear(),plannerMonth.getMonth()+1,0),end=localDateKey(last);
+    try{const response=await apiFetch(`/api/planner?start=${start}&end=${end}`);const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo cargar el calendario.");plannerItems=data;document.getElementById("calendar-note-status").textContent="Tus tareas y notas se guardan en la base de datos del servidor.";}
+    catch(error){plannerItems=[];document.getElementById("calendar-note-status").textContent=error.message;}
+    renderPlannerCalendar();
+}
+
+function renderPlannerCalendar(){
+    const grid=document.getElementById("calendar-grid");if(!grid)return;
+    grid.replaceChildren();document.getElementById("calendar-month").textContent=plannerMonth.toLocaleDateString("es-ES",{month:"long",year:"numeric"});
+    ["L","M","X","J","V","S","D"].forEach(label=>{const header=document.createElement("span");header.className="calendar-weekday";header.textContent=label;grid.appendChild(header);});
+    const offset=(plannerMonth.getDay()+6)%7,count=new Date(plannerMonth.getFullYear(),plannerMonth.getMonth()+1,0).getDate();
+    for(let index=0;index<42;index++){const day=index-offset+1,cell=document.createElement(day>0&&day<=count?"button":"span");cell.className="calendar-day";if(day<1||day>count){cell.classList.add("empty");grid.appendChild(cell);continue;}cell.type="button";const value=new Date(plannerMonth.getFullYear(),plannerMonth.getMonth(),day),key=localDateKey(value),items=plannerItems.filter(item=>item.entry_date===key);cell.textContent=String(day);cell.classList.toggle("selected",key===plannerSelectedDate);cell.classList.toggle("today",key===localDateKey(new Date()));cell.classList.toggle("has-note",items.length>0);cell.title=items.length?`${items.length} tarea(s) o nota(s)`:"Sin entradas";cell.addEventListener("click",()=>{plannerSelectedDate=key;renderPlannerCalendar();renderPlannerDay();});grid.appendChild(cell);}
+    renderPlannerDay();
+}
+
+function renderPlannerDay(){
+    const selected=new Date(`${plannerSelectedDate}T12:00:00`);document.getElementById("selected-date-label").textContent=selected.toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+    const list=document.getElementById("calendar-entry-list");list.replaceChildren();const items=plannerItems.filter(item=>item.entry_date===plannerSelectedDate);
+    if(!items.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No hay tareas ni notas para este día.";list.appendChild(empty);return;}
+    items.forEach(item=>{const row=document.createElement("div");row.className="calendar-entry";const done=document.createElement("input");done.type="checkbox";done.checked=item.completed;done.disabled=item.kind==="note";done.setAttribute("aria-label","Marcar como completada");done.addEventListener("change",async()=>{const response=await apiFetch(`/api/planner/${item.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({completed:done.checked})});if(response.ok)loadPlannerMonth();else done.checked=!done.checked;});const title=document.createElement("span");title.textContent=item.title;title.classList.toggle("entry-completed",item.completed);const tag=document.createElement("small");tag.textContent=item.kind==="note"?"NOTA":"TAREA";const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Eliminar entrada");remove.addEventListener("click",async()=>{const response=await apiFetch(`/api/planner/${item.id}`,{method:"DELETE"});if(response.ok)loadPlannerMonth();});row.append(done,title,tag,remove);list.appendChild(row);});
+}
+
 function setupCalendar(){
-    const grid=document.getElementById("calendar-grid"), monthLabel=document.getElementById("calendar-month"), note=document.getElementById("calendar-note"), selectedLabel=document.getElementById("selected-date-label"), status=document.getElementById("calendar-note-status");
-    if(!grid)return;
-    let shown=new Date();shown.setDate(1);let selected=localDateKey(new Date());
-    let notes={};try{notes=JSON.parse(localStorage.getItem("masinguilla-calendar-notes")||"{}");}catch(_){notes={};}
-    const render=()=>{grid.replaceChildren();monthLabel.textContent=shown.toLocaleDateString("es-ES",{month:"long",year:"numeric"});["L","M","X","J","V","S","D"].forEach(day=>{const cell=document.createElement("span");cell.className="calendar-weekday";cell.textContent=day;grid.appendChild(cell);});const offset=(shown.getDay()+6)%7;const count=new Date(shown.getFullYear(),shown.getMonth()+1,0).getDate();for(let i=0;i<offset;i++){const blank=document.createElement("span");blank.className="calendar-day empty";grid.appendChild(blank);}for(let day=1;day<=count;day++){const date=new Date(shown.getFullYear(),shown.getMonth(),day),key=localDateKey(date),button=document.createElement("button");button.type="button";button.className="calendar-day";button.textContent=String(day);button.classList.toggle("selected",key===selected);button.classList.toggle("today",key===localDateKey(new Date()));button.classList.toggle("has-note",Boolean(notes[key]));button.setAttribute("aria-label",date.toLocaleDateString("es-ES",{dateStyle:"full"}));button.addEventListener("click",()=>{selected=key;note.value=notes[key]||"";selectedLabel.textContent=date.toLocaleDateString("es-ES",{dateStyle:"full"});status.textContent=notes[key]?"Hay una nota guardada para este día.":"";render();});grid.appendChild(button);}const date=new Date(`${selected}T12:00:00`);selectedLabel.textContent=date.toLocaleDateString("es-ES",{dateStyle:"full"});note.value=notes[selected]||"";};
-    document.getElementById("calendar-prev").addEventListener("click",()=>{shown.setMonth(shown.getMonth()-1);selected=localDateKey(shown);render();});document.getElementById("calendar-next").addEventListener("click",()=>{shown.setMonth(shown.getMonth()+1);selected=localDateKey(shown);render();});
-    document.getElementById("save-calendar-note").addEventListener("click",()=>{const value=note.value.trim();if(value)notes[selected]=value;else delete notes[selected];localStorage.setItem("masinguilla-calendar-notes",JSON.stringify(notes));status.textContent=value?"Nota guardada en este navegador.":"Nota eliminada.";render();});render();
+    const form=document.getElementById("calendar-entry-form");
+    form.addEventListener("submit",async event=>{event.preventDefault();const title=document.getElementById("calendar-entry-title"),kind=document.getElementById("calendar-entry-kind"),status=document.getElementById("calendar-note-status");try{const response=await apiFetch("/api/planner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({entry_date:plannerSelectedDate,title:title.value,kind:kind.value})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo guardar.");title.value="";await loadPlannerMonth();}catch(error){status.textContent=error.message;}});
+    document.getElementById("calendar-prev").addEventListener("click",()=>{plannerMonth=new Date(plannerMonth.getFullYear(),plannerMonth.getMonth()-1,1);plannerSelectedDate=localDateKey(plannerMonth);loadPlannerMonth();});document.getElementById("calendar-next").addEventListener("click",()=>{plannerMonth=new Date(plannerMonth.getFullYear(),plannerMonth.getMonth()+1,1);plannerSelectedDate=localDateKey(plannerMonth);loadPlannerMonth();});
+    loadPlannerMonth();
 }
 
 function setupServiceLinks(){
@@ -1060,6 +1062,7 @@ async function loadDockerContainers() {
         if (!response.ok) throw new Error("No se pudo cargar la lista de contenedores.");
         const containers = await response.json();
         container.innerHTML = "";
+        document.getElementById("docker-container-summary").textContent=`${containers.length} contenedores`;
         if (!containers.length) {
             container.innerHTML = "<p class='docker-empty'>No hay contenedores en este servidor.</p>";
             return;
@@ -1083,13 +1086,12 @@ async function loadDockerContainers() {
             ports.textContent = "Puertos: " + formatPorts(item.ports);
             const actions = document.createElement("div");
             actions.className = "docker-actions";
-            const availableActions = item.state === "running"
-                ? [["stop", "DETENER"], ["restart", "REINICIAR"]]
-                : [["start", "INICIAR"]];
+            const availableActions = [["start", "INICIAR"], ["stop", "DETENER"], ["restart", "REINICIAR"]];
 
             availableActions.forEach(([action, label]) => {
                 const button = document.createElement("button");
                 button.textContent = label;
+                button.disabled=(action==="start"&&item.state==="running")||(action!=="start"&&item.state!=="running");
                 if (action === "stop") button.classList.add("stop-container");
                 button.addEventListener("click", async () => {
                     if (action !== "start" && !window.confirm(label + " el contenedor " + item.name + "?")) return;
@@ -1100,7 +1102,7 @@ async function loadDockerContainers() {
                             { method: "POST" }
                         );
                         if (!result.ok) throw new Error("Docker no pudo completar la acción.");
-                        await loadDockerContainers();
+                        await Promise.all([loadDockerContainers(),loadStacks()]);
                     } catch (error) {
                         window.alert(error.message);
                         actions.querySelectorAll("button").forEach(control => control.disabled = false);
@@ -1114,6 +1116,7 @@ async function loadDockerContainers() {
         });
     } catch (error) {
         container.innerHTML = "";
+        document.getElementById("docker-container-summary").textContent="No disponible";
         const message = document.createElement("p");
         message.className = "docker-error";
         message.textContent = error.message;
@@ -1145,32 +1148,17 @@ function setupDockerModal() {
 ========================================== */
 
 document.addEventListener("DOMContentLoaded", () => {
-    console.log("Masinguilla Control Deck iniciado.");
-
     setupLogin();
     setupPagesAndWidgetCatalog();
-    loadShortcuts();
-
     setupEditMode();
     setupMetricDetails();
-    setupTasks();
-    setupWeather();
     setupTimers();
     setupCalendar();
-    setupServiceLinks();
     setupMusicPlayer();
-    document.getElementById("refresh-stacks").addEventListener("click",loadStacks);
-    loadAlerts();
     loadHomeAssistant();
-    window.setInterval(loadAlerts, 10000);
-    window.setInterval(loadHomeAssistant, 30000);
-    loadStacks();
-    loadTailscale();
-    updateClock();
-    window.setInterval(updateClock, 1000);
     loadSystemMetrics();
-    window.setInterval(loadSystemMetrics, 2000);
-    loadTeamSpeakStatus();
-    window.setInterval(loadTeamSpeakStatus, 15000);
-    window.setInterval(()=>{if(document.querySelector('.page-tab.active')?.dataset.pageTarget==="media"){loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();}},20000);
+    updateClock();
+    window.setInterval(updateClock,1000);
+    window.setInterval(loadSystemMetrics,2500);
+    window.setInterval(()=>{const page=document.querySelector(".page-tab.active")?.dataset.pageTarget;if(page==="docker"){loadStacks();loadDockerContainers();}else if(page==="network")loadTailscale();else if(page==="homeassistant")loadHomeAssistant();else if(page==="media"){loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();loadTeamSpeakBot();}else if(page==="infrastructure")loadInfrastructureStatus();},20000);
 });

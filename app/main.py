@@ -10,7 +10,8 @@
 # ----------------------------
 
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+import base64
 import hashlib
 import json
 import os
@@ -20,8 +21,9 @@ import shutil
 import socket
 import subprocess
 import time
+import xml.etree.ElementTree as ET
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 import docker
@@ -34,7 +36,7 @@ from starlette.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.database import get_session, create_db_and_tables
-from app.models import Task, TaskCreate, TaskUpdate, Widget
+from app.models import PlannerEntry, PlannerEntryCreate, PlannerEntryUpdate, Task, TaskCreate, TaskUpdate, Widget
 
 security = HTTPBasic()
 _navidrome_stream_tickets = {}
@@ -103,6 +105,10 @@ def get_docker_client():
 def get_system_metrics():
     memory = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
+    try:
+        battery = psutil.sensors_battery()
+    except (NotImplementedError, OSError):
+        battery = None
     return {
         "hostname": socket.gethostname(),
         "cpu_percent": psutil.cpu_percent(interval=None),
@@ -114,6 +120,8 @@ def get_system_metrics():
         "disk_used": disk.used,
         "disk_percent": disk.percent,
         "uptime_seconds": int(time.time() - psutil.boot_time()),
+        "battery_percent": round(battery.percent, 1) if battery else None,
+        "battery_plugged": battery.power_plugged if battery else None,
         "load_average": list(psutil.getloadavg()),
         "updated_at": int(time.time()),
     }
@@ -332,6 +340,78 @@ def get_docker_stacks():
         client.close()
 
 
+def _container_resource_metrics(container):
+    stats = container.stats(stream=False)
+    current = stats.get("cpu_stats", {}).get("cpu_usage", {}).get("total_usage", 0)
+    previous = stats.get("precpu_stats", {}).get("cpu_usage", {}).get("total_usage", 0)
+    system = stats.get("cpu_stats", {}).get("system_cpu_usage", 0)
+    previous_system = stats.get("precpu_stats", {}).get("system_cpu_usage", 0)
+    cpu_delta, system_delta = current - previous, system - previous_system
+    cpu_count = len(stats.get("cpu_stats", {}).get("cpu_usage", {}).get("percpu_usage") or []) or 1
+    cpu = max(0, cpu_delta / system_delta * cpu_count * 100) if system_delta > 0 and cpu_delta > 0 else 0
+    memory = stats.get("memory_stats", {})
+    usage = memory.get("usage", 0)
+    cache = (memory.get("stats", {}) or {}).get("inactive_file", (memory.get("stats", {}) or {}).get("cache", 0))
+    used = max(0, usage - cache)
+    limit = memory.get("limit", 0)
+    return {"cpu_percent": round(cpu, 1), "memory_used": used, "memory_limit": limit,
+            "memory_percent": round(used / limit * 100, 1) if limit else 0}
+
+
+def _http_service(url: str):
+    try:
+        request = Request(url, headers={"User-Agent": "MasinguillaControlDeck/0.3"})
+        with urlopen(request, timeout=4) as response:
+            return {"reachable": True, "http_status": response.status, "message": "Servicio accesible"}
+    except HTTPError as error:
+        return {"reachable": error.code in {401, 403}, "http_status": error.code,
+                "message": "Servicio accesible; requiere iniciar sesión" if error.code in {401, 403} else f"HTTP {error.code}"}
+    except (URLError, TimeoutError, OSError) as error:
+        return {"reachable": False, "http_status": None, "message": str(error)}
+
+
+@app.get("/api/infrastructure", dependencies=[Depends(require_dashboard_login)])
+def get_infrastructure_status():
+    adguard_url = os.getenv("ADGUARD_URL", "http://127.0.0.1:8080").rstrip("/")
+    nginx_url = os.getenv("NGINX_URL", "http://127.0.0.1:81").rstrip("/")
+    services = {
+        "adguard": {"name": "AdGuard Home", "url": adguard_url, **_http_service(adguard_url + "/control/status")},
+        "nginx": {"name": "Nginx Proxy Manager", "url": nginx_url, **_http_service(nginx_url)},
+    }
+    user, password = os.getenv("ADGUARD_USER", ""), os.getenv("ADGUARD_PASSWORD", "")
+    if user and password and services["adguard"]["reachable"]:
+        try:
+            token = base64.b64encode(f"{user}:{password}".encode()).decode()
+            request = Request(adguard_url + "/control/stats", headers={"Authorization": "Basic " + token, "Accept": "application/json"})
+            with urlopen(request, timeout=5) as response:
+                services["adguard"]["stats"] = json.loads(response.read().decode("utf-8"))
+        except (HTTPError, URLError, TimeoutError, ValueError) as error:
+            services["adguard"]["stats_error"] = "No se pudo leer la API de estadísticas: " + str(error)
+    try:
+        client = get_docker_client()
+        try:
+            all_containers = client.containers.list(all=True)
+            guesses = {
+                "adguard": os.getenv("ADGUARD_CONTAINER", "adguard"),
+                "nginx": os.getenv("NGINX_CONTAINER", "nginx-proxy-manager"),
+            }
+            for key, hint in guesses.items():
+                match = next((item for item in all_containers if hint.casefold() in item.name.casefold()), None)
+                if match:
+                    services[key]["container"] = match.name
+                    services[key]["container_state"] = match.status
+                    if match.status == "running":
+                        try:
+                            services[key]["resources"] = _container_resource_metrics(match)
+                        except docker.errors.DockerException:
+                            pass
+        finally:
+            client.close()
+    except HTTPException:
+        pass
+    return {"services": services}
+
+
 @app.get("/api/tailscale", dependencies=[Depends(require_dashboard_login)])
 def get_tailscale_devices():
     executable = shutil.which("tailscale") or next((path for path in ("/usr/bin/tailscale", "/usr/sbin/tailscale", "/usr/local/bin/tailscale") if Path(path).exists()), None)
@@ -447,6 +527,8 @@ def get_homeassistant_summary():
             "configured": True,
             "url": base_url,
             "entities": len(states),
+            "automations": sum(item.get("entity_id", "").startswith("automation.") for item in states),
+            "calendars": sum(item.get("entity_id", "").startswith("calendar.") for item in states),
             "lights": {"total": counts.get("light", 0), "on": on_counts.get("light", 0)},
             "switches": {"total": counts.get("switch", 0), "on": on_counts.get("switch", 0)},
             "unavailable": unavailable,
@@ -470,7 +552,7 @@ def get_homeassistant_entities():
     base_url, token = _homeassistant_settings()
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
-        allowed_domains = {"light", "switch", "input_boolean", "fan"}
+        allowed_domains = {"light", "switch", "input_boolean", "fan", "climate", "automation", "cover"}
         entities = []
         for item in states:
             entity_id = item.get("entity_id", "")
@@ -495,7 +577,7 @@ def get_homeassistant_entities():
 def toggle_homeassistant_entity(entity_id: str):
     base_url, token = _homeassistant_settings()
     domain, separator, _ = entity_id.partition(".")
-    if not separator or domain not in {"light", "switch", "input_boolean", "fan"}:
+    if not separator or domain not in {"light", "switch", "input_boolean", "fan", "automation", "cover"}:
         raise HTTPException(status_code=400, detail="Esta entidad no admite el control desde el panel.")
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
@@ -516,6 +598,102 @@ def toggle_homeassistant_entity(entity_id: str):
         status = getattr(error, "code", 0)
         message = "Home Assistant rechazó el token o los permisos." if status in {401, 403} else "Falló la llamada de control a Home Assistant."
         raise HTTPException(status_code=502, detail=message) from error
+
+
+@app.get("/api/homeassistant/calendar", dependencies=[Depends(require_dashboard_login)])
+def get_homeassistant_calendar(days: int = 14):
+    base_url, token = _homeassistant_settings()
+    start = datetime.now().astimezone()
+    end = start + timedelta(days=max(1, min(days, 90)))
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    try:
+        calendars = _open_json(base_url + "/api/calendars", headers=headers)
+        events = []
+        for calendar in calendars[:30]:
+            entity_id = calendar.get("entity_id", "")
+            if not entity_id:
+                continue
+            url = base_url + "/api/calendars/" + quote(entity_id, safe=".") + "?" + urlencode({"start": start.isoformat(), "end": end.isoformat()})
+            entries = _open_json(url, headers=headers)
+            events.extend({"calendar": calendar.get("name", entity_id), "entity_id": entity_id, **event} for event in entries)
+        events.sort(key=lambda event: (event.get("start", {}).get("dateTime") or event.get("start", {}).get("date") or ""))
+        return {"calendars": calendars, "events": events}
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        status = getattr(error, "code", 0)
+        message = "Home Assistant rechazó el token o sus permisos." if status in {401, 403} else "No se pudo leer el calendario de Home Assistant."
+        raise HTTPException(status_code=502, detail=message) from error
+
+
+@app.get("/api/nextcloud/folders", dependencies=[Depends(require_dashboard_login)])
+def get_nextcloud_folders():
+    base_url = os.getenv("NEXTCLOUD_URL", "http://192.168.1.8:8081").rstrip("/")
+    username, password = os.getenv("NEXTCLOUD_USER", ""), os.getenv("NEXTCLOUD_APP_PASSWORD", "")
+    if not username or not password:
+        return {"configured": False, "message": "Configura NEXTCLOUD_USER y NEXTCLOUD_APP_PASSWORD en Ubuntu."}
+    webdav_url = f"{base_url}/remote.php/dav/files/{quote(username, safe='')}/"
+    body = b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>'
+    authorization = base64.b64encode(f"{username}:{password}".encode()).decode()
+    request = Request(webdav_url, data=body, headers={"Authorization": "Basic " + authorization, "Depth": "1", "Content-Type": "application/xml; charset=utf-8"}, method="PROPFIND")
+    try:
+        with urlopen(request, timeout=8) as response:
+            xml = ET.fromstring(response.read())
+        ns = {"d": "DAV:"}
+        folders = []
+        for item in xml.findall("d:response", ns):
+            resource = item.find("d:propstat/d:prop/d:resourcetype/d:collection", ns)
+            if resource is None:
+                continue
+            href = item.findtext("d:href", default="", namespaces=ns)
+            name = item.findtext("d:propstat/d:prop/d:displayname", default="", namespaces=ns)
+            if not name:
+                name = href.rstrip("/").split("/")[-1]
+            folders.append({"name": name, "href": href, "url": base_url + href})
+        return {"configured": True, "folders": folders}
+    except HTTPError as error:
+        message = "Nextcloud rechazó el usuario o la contraseña de aplicación." if error.code in {401, 403} else f"Nextcloud devolvió HTTP {error.code}."
+        return {"configured": True, "available": False, "message": message}
+    except (URLError, TimeoutError, ET.ParseError, OSError) as error:
+        return {"configured": True, "available": False, "message": "No se pudo consultar WebDAV: " + str(error)}
+
+
+def _ts3audiobot_request(command: str):
+    base_url = os.getenv("TS3AUDIOBOT_URL", "").rstrip("/")
+    username, token = os.getenv("TS3AUDIOBOT_USER", ""), os.getenv("TS3AUDIOBOT_TOKEN", "")
+    bot_id = os.getenv("TS3AUDIOBOT_BOT_ID", "0")
+    if not base_url or not username or not token:
+        raise HTTPException(status_code=503, detail="Configura TS3AUDIOBOT_URL, TS3AUDIOBOT_USER y TS3AUDIOBOT_TOKEN en Ubuntu.")
+    auth = base64.b64encode(f"{username}:{token}".encode()).decode()
+    url = f"{base_url}/api/bot/use/{quote(bot_id, safe='')}/(/{'/'.join(quote(part, safe='') for part in command.split('/'))})"
+    request = Request(url, headers={"Authorization": "Basic " + auth, "Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=6) as response:
+            payload = response.read().decode("utf-8", errors="replace")
+        try:
+            return json.loads(payload)
+        except ValueError:
+            return payload
+    except HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"TS3AudioBot rechazó la llamada (HTTP {error.code}).") from error
+    except (URLError, TimeoutError, OSError) as error:
+        raise HTTPException(status_code=502, detail="No se pudo conectar con TS3AudioBot: " + str(error)) from error
+
+
+@app.get("/api/teamspeak-bot", dependencies=[Depends(require_dashboard_login)])
+def get_teamspeak_bot_status():
+    try:
+        return {"configured": True, "song": _ts3audiobot_request("song"), "queue": _ts3audiobot_request("list")}
+    except HTTPException as error:
+        if error.status_code == 503:
+            return {"configured": False, "message": error.detail}
+        return {"configured": True, "available": False, "message": error.detail}
+
+
+@app.post("/api/teamspeak-bot/{action}", dependencies=[Depends(require_dashboard_login)])
+def control_teamspeak_bot(action: str):
+    commands = {"pause": "pause", "next": "next", "previous": "previous", "stop": "stop"}
+    if action not in commands:
+        raise HTTPException(status_code=400, detail="Acción del bot no permitida.")
+    return {"ok": True, "result": _ts3audiobot_request(commands[action])}
 
 
 def _navidrome_config():
@@ -732,6 +910,66 @@ def delete_task(task_id: int, session: Session = Depends(get_session)):
     if not task:
         raise HTTPException(status_code=404, detail="Tarea no encontrada.")
     session.delete(task)
+    session.commit()
+    return {"ok": True}
+
+
+@app.get("/api/planner", dependencies=[Depends(require_dashboard_login)])
+def get_planner_entries(start: str, end: str, session: Session = Depends(get_session)):
+    try:
+        start_day, end_day = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Usa fechas con formato YYYY-MM-DD.") from error
+    if end_day < start_day or (end_day - start_day).days > 400:
+        raise HTTPException(status_code=400, detail="El intervalo del calendario no es válido.")
+    return session.exec(select(PlannerEntry).where(PlannerEntry.entry_date >= start, PlannerEntry.entry_date <= end).order_by(PlannerEntry.entry_date, PlannerEntry.created_at)).all()
+
+
+@app.post("/api/planner", dependencies=[Depends(require_dashboard_login)])
+def create_planner_entry(item_data: PlannerEntryCreate, session: Session = Depends(get_session)):
+    title = item_data.title.strip()
+    try:
+        date.fromisoformat(item_data.entry_date)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="La fecha debe tener formato YYYY-MM-DD.") from error
+    if not title or item_data.kind not in {"task", "note"}:
+        raise HTTPException(status_code=400, detail="Escribe el texto y elige tarea o nota.")
+    item = PlannerEntry(entry_date=item_data.entry_date, title=title, kind=item_data.kind)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+@app.patch("/api/planner/{item_id}", dependencies=[Depends(require_dashboard_login)])
+def update_planner_entry(item_id: int, item_data: PlannerEntryUpdate, session: Session = Depends(get_session)):
+    item = session.get(PlannerEntry, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="No se encontró la entrada del calendario.")
+    changes = item_data.dict(exclude_unset=True)
+    if "entry_date" in changes:
+        try:
+            date.fromisoformat(changes["entry_date"])
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="La fecha debe tener formato YYYY-MM-DD.") from error
+    if "title" in changes:
+        changes["title"] = changes["title"].strip()
+        if not changes["title"]:
+            raise HTTPException(status_code=400, detail="El texto no puede estar vacío.")
+    for key, value in changes.items():
+        setattr(item, key, value)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+@app.delete("/api/planner/{item_id}", dependencies=[Depends(require_dashboard_login)])
+def delete_planner_entry(item_id: int, session: Session = Depends(get_session)):
+    item = session.get(PlannerEntry, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="No se encontró la entrada del calendario.")
+    session.delete(item)
     session.commit()
     return {"ok": True}
 

@@ -136,3 +136,95 @@ scp C:\Users\LENOVO\Documents\Masinguilla-Control-Deck\app\static\images\cumplea
 ```
 
 El panel debe mantenerse dentro de la red local. No configures el router para exponer el puerto 8000 a Internet; esta instalación inicial no configura HTTPS.
+
+## Integraciones adicionales
+
+Estas conexiones se configuran en Ubuntu, en la terminal desde la que arrancas Uvicorn. Las claves no se escriben en el navegador ni se guardan en Git. Define las variables antes de arrancar el panel; si cierras esa terminal, vuelve a definirlas al iniciar el panel.
+
+### Nextcloud (192.168.1.8:8081)
+
+Crea una contraseña de aplicación desde la configuración personal de Nextcloud. Usa tu nombre de usuario normal y esa contraseña de aplicación:
+
+```bash
+export NEXTCLOUD_URL="http://192.168.1.8:8081"
+export NEXTCLOUD_USER="TU_USUARIO_NEXTCLOUD"
+read -r -s -p "Contraseña de aplicación de Nextcloud: " NEXTCLOUD_APP_PASSWORD
+printf '\n'
+export NEXTCLOUD_APP_PASSWORD
+```
+
+El panel consulta las carpetas mediante WebDAV. No uses la contraseña principal de Nextcloud.
+
+### Jellyfin
+
+Crea una clave en el panel de Jellyfin, en el área de administración de API keys. Cambia la URL si Jellyfin usa otro puerto o nombre de contenedor:
+
+```bash
+export JELLYFIN_URL="http://127.0.0.1:8096"
+read -r -s -p "Clave API de Jellyfin: " JELLYFIN_API_KEY
+printf '\n'
+export JELLYFIN_API_KEY
+```
+
+### Navidrome
+
+Crea una API key en el menú de usuario de Navidrome (**Players & API keys**). Si corre en otro puerto, ajusta la dirección:
+
+```bash
+export NAVIDROME_URL="http://127.0.0.1:4533"
+read -r -s -p "Clave API de Navidrome: " NAVIDROME_API_KEY
+printf '\n'
+export NAVIDROME_API_KEY
+```
+
+### Reproductor del bot TeamSpeak (TS3AudioBot)
+
+Esto es independiente de ServerQuery, que se usa para contar usuarios. En TS3AudioBot habilita su Web API y obtén un token con el comando `!api token`. La API suele escuchar en el puerto 58913. Si el bot está en Docker, publica ese puerto solo para la red del servidor.
+
+```bash
+export TS3AUDIOBOT_URL="http://127.0.0.1:58913"
+export TS3AUDIOBOT_BOT_ID="0"
+read -r -p "Usuario/UID del token del bot: " TS3AUDIOBOT_USER
+read -r -s -p "Token API de TS3AudioBot: " TS3AUDIOBOT_TOKEN
+printf '\n'
+export TS3AUDIOBOT_USER TS3AUDIOBOT_TOKEN
+```
+
+Si tu API usa otro puerto o ID de bot, sustituye los valores. El panel ofrece estado, canción, cola, anterior, pausa, siguiente y detener.
+
+### AdGuard Home y Nginx Proxy Manager
+
+El panel intenta acceder a AdGuard por el puerto 8080 y al administrador de Nginx Proxy Manager por el 81. También busca sus contenedores para mostrar CPU y memoria. Si Docker les asignó otros nombres, añade, por ejemplo, `export ADGUARD_CONTAINER="adguardhome"` o `export NGINX_CONTAINER="npm"`.
+
+Para que AdGuard entregue estadísticas DNS, configura las mismas credenciales de administrador que usas para entrar a AdGuard:
+
+```bash
+export ADGUARD_URL="http://127.0.0.1:8080"
+export NGINX_URL="http://127.0.0.1:81"
+export ADGUARD_USER="TU_USUARIO_ADGUARD"
+read -r -s -p "Contraseña de AdGuard: " ADGUARD_PASSWORD
+printf '\n'
+export ADGUARD_PASSWORD
+```
+
+Sin credenciales de AdGuard se mostrará su disponibilidad y métricas Docker si se detecta el contenedor; la cantidad de consultas y bloqueos requiere la autenticación de su API.
+
+### Tailscale
+
+Instala e inicia sesión en Tailscale en Ubuntu. El proceso del panel consulta la lista local con `tailscale status --json`. Comprueba el resultado ejecutando `tailscale status` con el mismo usuario que inicia Uvicorn.
+
+### Batería ACPI
+
+El porcentaje aparece si Ubuntu detecta una batería mediante ACPI. En servidores de escritorio o máquinas virtuales sin batería, el panel mostrará «Sin batería ACPI».
+
+### Reiniciar y comprobar
+
+Después de definir las variables, inicia el panel en esa misma terminal:
+
+```bash
+cd ~/Masinguilla-Control-Deck
+source .venv/bin/activate
+python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8001
+```
+
+Deja la terminal abierta. Si el puerto 8001 ya está ocupado, detén primero el Uvicorn anterior con `Ctrl+C`. Luego abre en la tablet `http://192.168.1.8:8001` y recarga la página. Las integraciones aparecen en su página incluso si aún no se configuraron; el mensaje de cada tarjeta indica lo que falta.

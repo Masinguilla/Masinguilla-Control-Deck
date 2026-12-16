@@ -39,3 +39,24 @@ class TaskCreate(SQLModel):
 class TaskUpdate(SQLModel):
     title: Optional[str] = None
     completed: Optional[bool] = None
+
+
+class PlannerEntry(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    entry_date: str = Field(index=True)
+    title: str
+    kind: str = "task"
+    completed: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class PlannerEntryCreate(SQLModel):
+    entry_date: str
+    title: str
+    kind: str = "task"
+
+
+class PlannerEntryUpdate(SQLModel):
+    title: Optional[str] = None
+    completed: Optional[bool] = None
+    entry_date: Optional[str] = None
