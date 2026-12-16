@@ -1,4 +1,4 @@
-
+﻿
 # ============================================================
 # MASINGUILLA CONTROL DECK
 # Backend principal de la aplicación
