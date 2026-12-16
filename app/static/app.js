@@ -780,30 +780,50 @@ async function loadHomeAssistant() {
     try {
         const response=await apiFetch("/api/homeassistant");const data=await response.json();
         const stats=document.getElementById("ha-stats");
-        if(!response.ok||!data.configured||data.available===false){const message=data.message||data.detail||"Home Assistant no está disponible.";setText("ha-page-status",message);stats.textContent=message;document.getElementById("ha-entity-list").textContent="Configura HOME_ASSISTANT_URL y HOME_ASSISTANT_TOKEN en Ubuntu para consultar dispositivos.";document.getElementById("ha-automation-list").replaceChildren();document.getElementById("ha-calendar-events").replaceChildren();return;}
-        setText("ha-page-status","Conectado · automatizaciones: "+data.automations+" · calendarios: "+data.calendars);stats.textContent=`${data.entities} entidades · ${data.lights.on}/${data.lights.total} luces encendidas · ${data.switches.on}/${data.switches.total} interruptores activos · ${data.unavailable} no disponibles`;
+        if(!response.ok||!data.configured||data.available===false){const message=data.message||data.detail||"Home Assistant no está disponible.";setText("ha-page-status",message);stats.textContent="Revisa la conexión configurada en Ubuntu.";document.getElementById("ha-favorites-list").textContent=message;document.getElementById("ha-favorite-options").replaceChildren();return;}
+        setText("ha-page-status","Home Assistant conectado");stats.textContent="Las selecciones se guardan en el servidor y se comparten entre tus dispositivos.";
         const link=document.getElementById("ha-page-link");link.href=data.url;link.classList.remove("hidden");
-        await Promise.all([loadHomeAssistantEntities(),loadHomeAssistantCalendar()]);
+        await loadHomeAssistantEntities();
     }catch(error){setText("ha-page-status",error.message);setText("ha-stats",error.message);}
 }
 
+let homeAssistantEntities=[];
+
 async function loadHomeAssistantEntities() {
-    const devices=document.getElementById("ha-entity-list"),automations=document.getElementById("ha-automation-list");
+    const list=document.getElementById("ha-favorites-list"),options=document.getElementById("ha-favorite-options");
     try {
-        const response=await apiFetch("/api/homeassistant/entities"); const data=await response.json();
+        const response=await apiFetch("/api/homeassistant/favorites"); const data=await response.json();
         if(!response.ok) throw new Error(data.detail || "No se pudieron consultar las entidades.");
-        devices.replaceChildren();automations.replaceChildren();
-        const deviceEntities=data.entities.filter(entity=>entity.domain!=="automation"),automationEntities=data.entities.filter(entity=>entity.domain==="automation");
-        const render=(entity,list)=>{const row=document.createElement("div");row.className="ha-entity-row";const name=document.createElement("span");name.textContent=entity.name;const state=document.createElement("span");state.className="ha-entity-state";state.textContent=entity.state==="on"?"Encendido":entity.state;const controllable=["light","switch","input_boolean","fan","automation","cover"].includes(entity.domain);row.append(name,state);if(controllable){const button=document.createElement("button");button.type="button";button.textContent=entity.domain==="automation"?(entity.state==="on"?"Desactivar":"Habilitar"):(entity.state==="on"?"Apagar":"Encender");button.disabled=["unavailable","unknown"].includes(entity.state);button.addEventListener("click",async()=>{button.disabled=true;try{const result=await apiFetch(`/api/homeassistant/entities/${encodeURIComponent(entity.entity_id)}/toggle`,{method:"POST"});const answer=await result.json();if(!result.ok)throw new Error(answer.detail||"No se pudo controlar el dispositivo.");setTimeout(loadHomeAssistant,500);}catch(error){button.disabled=false;button.title=error.message;}});row.appendChild(button);}list.appendChild(row);};
-        if(!deviceEntities.length)devices.textContent="No se encontraron dispositivos de luz, interruptor, clima o cubierta.";else deviceEntities.forEach(entity=>render(entity,devices));
-        if(!automationEntities.length)automations.textContent="No se encontraron automatizaciones.";else automationEntities.forEach(entity=>render(entity,automations));
-    }catch(error){devices.textContent=error.message;automations.textContent=error.message;}
+        homeAssistantEntities=data.entities||[];
+        const favorites=homeAssistantEntities.filter(entity=>entity.favorite);
+        setText("ha-stats",`${favorites.length} favoritos · ${homeAssistantEntities.length} entidades disponibles`);
+        list.replaceChildren();
+        if(!favorites.length){const empty=document.createElement("p");empty.className="muted ha-favorites-empty";empty.textContent="Todavía no has elegido favoritos. Pulsa «Elegir favoritos» para seleccionar luces, interruptores, ventiladores o automatizaciones.";list.appendChild(empty);}
+        favorites.forEach(entity=>{
+            const row=document.createElement("article");row.className="ha-favorite-item";
+            const identity=document.createElement("div");identity.className="ha-favorite-identity";
+            const name=document.createElement("strong");name.textContent=entity.name;
+            const detail=document.createElement("span");detail.textContent=entity.domain.replace("_"," ")+" · "+(entity.state==="on"?"Activo":entity.state==="off"?"Inactivo":entity.state);
+            identity.append(name,detail);
+            const toggle=document.createElement("button");toggle.type="button";toggle.className="ha-control-toggle";toggle.textContent=entity.domain==="automation"?(entity.state==="on"?"Desactivar":"Activar"):(entity.state==="on"?"Apagar":"Encender");toggle.disabled=["unavailable","unknown"].includes(entity.state);toggle.setAttribute("aria-label",`${toggle.textContent} ${entity.name}`);
+            toggle.addEventListener("click",async()=>{toggle.disabled=true;try{const result=await apiFetch(`/api/homeassistant/entities/${encodeURIComponent(entity.entity_id)}/toggle`,{method:"POST"}),answer=await result.json();if(!result.ok)throw new Error(answer.detail||"Home Assistant no pudo controlar esta entidad.");await new Promise(resolve=>setTimeout(resolve,350));await loadHomeAssistantEntities();}catch(error){setText("ha-page-status",error.message);toggle.disabled=false;}});
+            row.append(identity,toggle);list.appendChild(row);
+        });
+        renderHomeAssistantFavoriteOptions(document.getElementById("ha-favorite-search").value);
+    }catch(error){list.textContent=error.message;options.replaceChildren();}
 }
 
-async function loadHomeAssistantCalendar(){
-    const list=document.getElementById("ha-calendar-events");list.replaceChildren();
-    try{const response=await apiFetch("/api/homeassistant/calendar?days=21"),data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo leer el calendario de Home Assistant.");if(!data.calendars.length){list.textContent="No hay entidades de calendario configuradas en Home Assistant.";return;}if(!data.events.length){list.textContent="No hay eventos en los próximos 21 días.";return;}data.events.slice(0,30).forEach(event=>{const row=document.createElement("div");row.className="ha-calendar-event";const start=event.start?.dateTime||event.start?.date||"";const date=new Date(start);const when=Number.isNaN(date.getTime())?start:date.toLocaleString("es-ES",{weekday:"short",day:"numeric",month:"short",hour:event.start?.dateTime?"2-digit":undefined,minute:event.start?.dateTime?"2-digit":undefined});const title=document.createElement("strong");title.textContent=event.summary||"Evento";const detail=document.createElement("span");detail.textContent=`${when} · ${event.calendar}`;row.append(title,detail);list.appendChild(row);});}
-    catch(error){list.textContent=error.message;}
+function renderHomeAssistantFavoriteOptions(query=""){
+    const options=document.getElementById("ha-favorite-options"),needle=query.trim().toLocaleLowerCase();options.replaceChildren();
+    const visible=homeAssistantEntities.filter(entity=>entity.name.toLocaleLowerCase().includes(needle)||entity.entity_id.toLocaleLowerCase().includes(needle));
+    if(!visible.length){options.textContent="No hay entidades que coincidan con la búsqueda.";return;}
+    visible.forEach(entity=>{const label=document.createElement("label");label.className="ha-favorite-option";const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=entity.favorite;checkbox.disabled=["unavailable","unknown"].includes(entity.state);const name=document.createElement("span");name.textContent=entity.name;const domain=document.createElement("small");domain.textContent=entity.domain.replace("_"," ");label.append(checkbox,name,domain);checkbox.addEventListener("change",async()=>{checkbox.disabled=true;const selected=homeAssistantEntities.filter(item=>item.favorite).map(item=>item.entity_id);const ids=checkbox.checked?[...selected,entity.entity_id]:selected.filter(id=>id!==entity.entity_id);try{const result=await apiFetch("/api/homeassistant/favorites",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({entity_ids:ids})}),answer=await result.json();if(!result.ok)throw new Error(answer.detail||"No se pudo guardar la selección.");await loadHomeAssistantEntities();}catch(error){setText("ha-page-status",error.message);await loadHomeAssistantEntities();}});options.appendChild(label);});
+}
+
+function setupHomeAssistantFavorites(){
+    const button=document.getElementById("ha-favorites-edit-toggle"),picker=document.getElementById("ha-favorite-picker"),search=document.getElementById("ha-favorite-search");
+    button.addEventListener("click",()=>{picker.classList.toggle("hidden");button.textContent=picker.classList.contains("hidden")?"Elegir favoritos":"Cerrar selector";});
+    search.addEventListener("input",()=>renderHomeAssistantFavoriteOptions(search.value));
 }
 
 async function loadStacks() {
@@ -1154,6 +1174,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setupMetricDetails();
     setupTimers();
     setupCalendar();
+    setupHomeAssistantFavorites();
     setupMusicPlayer();
     loadHomeAssistant();
     loadSystemMetrics();

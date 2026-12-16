@@ -1,6 +1,6 @@
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import SQLModel, Field
 
 
@@ -60,3 +60,12 @@ class PlannerEntryUpdate(SQLModel):
     title: Optional[str] = None
     completed: Optional[bool] = None
     entry_date: Optional[str] = None
+
+
+class HomeAssistantFavorite(SQLModel, table=True):
+    entity_id: str = Field(primary_key=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class HomeAssistantFavoritesUpdate(SQLModel):
+    entity_ids: List[str]

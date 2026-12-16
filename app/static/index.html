@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261215f">
+    <link rel="stylesheet" href="/style.css?v=20261215g">
 
 </head>
 
@@ -410,15 +410,11 @@
         <section id="homeassistant-page" class="content-page hidden" data-view="homeassistant" hidden>
             <div class="page-title">
                 <p class="eyebrow">DOMÓTICA</p>
-                <h2>Home Assistant</h2>
-                <p>Resumen de entidades y accesos de tu casa conectada.</p>
+                <h2>Favoritos de Home Assistant</h2>
+                <p>Controla desde aquí las entidades que elijas como favoritas.</p>
             </div>
-            <div class="ha-page-grid">
-                <article class="smart-widget ha-summary-card"><span class="panel-label">ESTADO DE LA CASA</span><h3 id="ha-page-status">Conectando…</h3><p id="ha-stats" class="widget-subtle">Preparando conexión…</p><a id="ha-page-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a></article>
-                <article class="smart-widget ha-list-card"><h3 class="ha-section-title">Dispositivos</h3><div id="ha-entity-list" class="ha-entity-list"></div></article>
-                <article class="smart-widget ha-list-card"><h3 class="ha-section-title">Automatizaciones</h3><div id="ha-automation-list" class="ha-entity-list"></div></article>
-                <article class="smart-widget ha-list-card"><h3 class="ha-section-title">Próximos eventos</h3><div id="ha-calendar-events" class="ha-calendar-events"></div></article>
-            </div>
+            <div class="ha-favorites-toolbar"><div><strong id="ha-page-status">Conectando…</strong><span id="ha-stats">Cargando favoritos…</span></div><a id="ha-page-link" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Home Assistant ↗</a><button id="ha-favorites-edit-toggle" class="quiet-button" type="button">Elegir favoritos</button></div>
+            <article class="smart-widget ha-favorites-card"><div id="ha-favorites-list" class="ha-favorites-list"><p class="muted">Cargando tus favoritos…</p></div><section id="ha-favorite-picker" class="ha-favorite-picker hidden"><label for="ha-favorite-search">Añadir o quitar favoritos</label><input id="ha-favorite-search" type="search" placeholder="Buscar dispositivos o automatizaciones…"><div id="ha-favorite-options" class="ha-favorite-options"></div></section></article>
         </section>
 
         <section id="network-page" class="content-page hidden" data-view="network" hidden>
@@ -736,7 +732,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261215f"></script>
+    <script src="/app.js?v=20261215g"></script>
 
 </body>
 

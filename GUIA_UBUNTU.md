@@ -81,7 +81,7 @@ echo
 export HOME_ASSISTANT_TOKEN
 ```
 
-La página Casa muestra luces e interruptores y permite encenderlos o apagarlos. El servidor del panel debe poder alcanzar Home Assistant en esa dirección.
+En la página Casa, pulsa «Elegir favoritos» para seleccionar luces, interruptores, ventiladores o automatizaciones; puedes activarlos o desactivarlos desde allí. La selección queda guardada en la base de datos del panel y se comparte entre tablets. El servidor del panel debe poder alcanzar Home Assistant en esa dirección.
 
 ## Reproductor de Navidrome
 

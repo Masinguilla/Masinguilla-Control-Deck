@@ -36,7 +36,7 @@ from starlette.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.database import get_session, create_db_and_tables
-from app.models import PlannerEntry, PlannerEntryCreate, PlannerEntryUpdate, Task, TaskCreate, TaskUpdate, Widget
+from app.models import HomeAssistantFavorite, HomeAssistantFavoritesUpdate, PlannerEntry, PlannerEntryCreate, PlannerEntryUpdate, Task, TaskCreate, TaskUpdate, Widget
 
 security = HTTPBasic()
 _navidrome_stream_tickets = {}
@@ -552,7 +552,7 @@ def get_homeassistant_entities():
     base_url, token = _homeassistant_settings()
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
-        allowed_domains = {"light", "switch", "input_boolean", "fan", "climate", "automation", "cover"}
+        allowed_domains = {"light", "switch", "input_boolean", "fan", "automation"}
         entities = []
         for item in states:
             entity_id = item.get("entity_id", "")
@@ -573,11 +573,67 @@ def get_homeassistant_entities():
         raise HTTPException(status_code=502, detail=message) from error
 
 
+@app.get("/api/homeassistant/favorites", dependencies=[Depends(require_dashboard_login)])
+def get_homeassistant_favorites(session: Session = Depends(get_session)):
+    base_url, token = _homeassistant_settings()
+    try:
+        states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        favorite_ids = {item.entity_id for item in session.exec(select(HomeAssistantFavorite)).all()}
+        allowed_domains = {"light", "switch", "input_boolean", "fan", "automation"}
+        entities = []
+        for item in states:
+            entity_id = item.get("entity_id", "")
+            domain = entity_id.partition(".")[0]
+            if domain not in allowed_domains:
+                continue
+            attributes = item.get("attributes", {})
+            entities.append({
+                "entity_id": entity_id,
+                "name": attributes.get("friendly_name") or entity_id,
+                "domain": domain,
+                "state": item.get("state", "unknown"),
+                "favorite": entity_id in favorite_ids,
+            })
+        entities.sort(key=lambda item: (not item["favorite"], item["name"].casefold()))
+        return {"entities": entities, "favorites": sum(item["favorite"] for item in entities)}
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        status = getattr(error, "code", 0)
+        message = "Home Assistant rechazó el token o sus permisos." if status in {401, 403} else "No se pudo conectar a Home Assistant."
+        raise HTTPException(status_code=502, detail=message) from error
+
+
+@app.put("/api/homeassistant/favorites", dependencies=[Depends(require_dashboard_login)])
+def save_homeassistant_favorites(item_data: HomeAssistantFavoritesUpdate, session: Session = Depends(get_session)):
+    base_url, token = _homeassistant_settings()
+    try:
+        states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    except (HTTPError, URLError, TimeoutError, ValueError) as error:
+        raise HTTPException(status_code=502, detail="No se pudieron verificar las entidades en Home Assistant.") from error
+    available_ids = {
+        item.get("entity_id", "") for item in states
+        if item.get("entity_id", "").partition(".")[0] in {"light", "switch", "input_boolean", "fan", "automation"}
+    }
+    entity_ids = list(dict.fromkeys(item_data.entity_ids))
+    invalid = [entity_id for entity_id in entity_ids if entity_id not in available_ids]
+    if invalid:
+        raise HTTPException(status_code=400, detail="Hay favoritos que ya no existen o no admiten activar y desactivar.")
+    existing = {item.entity_id: item for item in session.exec(select(HomeAssistantFavorite)).all()}
+    selected = set(entity_ids)
+    for entity_id, favorite in existing.items():
+        if entity_id not in selected:
+            session.delete(favorite)
+    for entity_id in entity_ids:
+        if entity_id not in existing:
+            session.add(HomeAssistantFavorite(entity_id=entity_id))
+    session.commit()
+    return {"ok": True, "favorites": len(entity_ids)}
+
+
 @app.post("/api/homeassistant/entities/{entity_id}/toggle", dependencies=[Depends(require_dashboard_login)])
 def toggle_homeassistant_entity(entity_id: str):
     base_url, token = _homeassistant_settings()
     domain, separator, _ = entity_id.partition(".")
-    if not separator or domain not in {"light", "switch", "input_boolean", "fan", "automation", "cover"}:
+    if not separator or domain not in {"light", "switch", "input_boolean", "fan", "automation"}:
         raise HTTPException(status_code=400, detail="Esta entidad no admite el control desde el panel.")
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
