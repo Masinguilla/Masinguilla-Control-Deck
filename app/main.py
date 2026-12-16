@@ -21,6 +21,7 @@ import shutil
 import socket
 import subprocess
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -36,10 +37,19 @@ from starlette.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.database import get_session, create_db_and_tables
-from app.models import HomeAssistantFavorite, HomeAssistantFavoritesUpdate, PlannerEntry, PlannerEntryCreate, PlannerEntryUpdate, Task, TaskCreate, TaskUpdate, Widget
+from app.models import HomeAssistantFavorite, HomeAssistantFavoriteSetup, HomeAssistantFavoritesUpdate, PlannerEntry, PlannerEntryCreate, PlannerEntryUpdate, Task, TaskCreate, TaskUpdate, Widget
 
 security = HTTPBasic()
 _navidrome_stream_tickets = {}
+_HOME_ASSISTANT_DEFAULT_SCENES = {
+    "sensormov off", "sensormov on", "alarma off", "alarma on",
+    "alarma total off", "alarma total on",
+}
+
+
+def _normalize_homeassistant_name(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value.replace("_", " ").replace("-", " ")).casefold()
+    return " ".join("".join(char for char in normalized if not unicodedata.combining(char)).split())
 
 
 # ----------------------------
@@ -552,7 +562,7 @@ def get_homeassistant_entities():
     base_url, token = _homeassistant_settings()
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
-        allowed_domains = {"light", "switch", "input_boolean", "fan", "automation"}
+        allowed_domains = {"light", "switch", "input_boolean", "fan", "automation", "scene"}
         entities = []
         for item in states:
             entity_id = item.get("entity_id", "")
@@ -579,7 +589,20 @@ def get_homeassistant_favorites(session: Session = Depends(get_session)):
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         favorite_ids = {item.entity_id for item in session.exec(select(HomeAssistantFavorite)).all()}
-        allowed_domains = {"light", "switch", "input_boolean", "fan", "automation"}
+        allowed_domains = {"light", "switch", "input_boolean", "fan", "automation", "scene"}
+        default_scenes = [
+            item for item in states
+            if item.get("entity_id", "").partition(".")[0] == "scene"
+            and _normalize_homeassistant_name(item.get("attributes", {}).get("friendly_name") or item.get("entity_id", "").partition(".")[2]) in _HOME_ASSISTANT_DEFAULT_SCENES
+        ]
+        if session.get(HomeAssistantFavoriteSetup, 1) is None:
+            for item in default_scenes:
+                entity_id = item.get("entity_id", "")
+                if entity_id not in favorite_ids:
+                    session.add(HomeAssistantFavorite(entity_id=entity_id))
+                    favorite_ids.add(entity_id)
+            session.add(HomeAssistantFavoriteSetup(id=1))
+            session.commit()
         entities = []
         for item in states:
             entity_id = item.get("entity_id", "")
@@ -595,7 +618,15 @@ def get_homeassistant_favorites(session: Session = Depends(get_session)):
                 "favorite": entity_id in favorite_ids,
             })
         entities.sort(key=lambda item: (not item["favorite"], item["name"].casefold()))
-        return {"entities": entities, "favorites": sum(item["favorite"] for item in entities)}
+        found_default_scenes = {
+            _normalize_homeassistant_name(item.get("attributes", {}).get("friendly_name") or item.get("entity_id", "").partition(".")[2])
+            for item in default_scenes
+        }
+        return {
+            "entities": entities,
+            "favorites": sum(item["favorite"] for item in entities),
+            "default_scenes_missing": sorted(_HOME_ASSISTANT_DEFAULT_SCENES - found_default_scenes),
+        }
     except (HTTPError, URLError, TimeoutError, ValueError) as error:
         status = getattr(error, "code", 0)
         message = "Home Assistant rechazó el token o sus permisos." if status in {401, 403} else "No se pudo conectar a Home Assistant."
@@ -611,7 +642,7 @@ def save_homeassistant_favorites(item_data: HomeAssistantFavoritesUpdate, sessio
         raise HTTPException(status_code=502, detail="No se pudieron verificar las entidades en Home Assistant.") from error
     available_ids = {
         item.get("entity_id", "") for item in states
-        if item.get("entity_id", "").partition(".")[0] in {"light", "switch", "input_boolean", "fan", "automation"}
+        if item.get("entity_id", "").partition(".")[0] in {"light", "switch", "input_boolean", "fan", "automation", "scene"}
     }
     entity_ids = list(dict.fromkeys(item_data.entity_ids))
     invalid = [entity_id for entity_id in entity_ids if entity_id not in available_ids]
@@ -625,6 +656,8 @@ def save_homeassistant_favorites(item_data: HomeAssistantFavoritesUpdate, sessio
     for entity_id in entity_ids:
         if entity_id not in existing:
             session.add(HomeAssistantFavorite(entity_id=entity_id))
+    if session.get(HomeAssistantFavoriteSetup, 1) is None:
+        session.add(HomeAssistantFavoriteSetup(id=1))
     session.commit()
     return {"ok": True, "favorites": len(entity_ids)}
 
@@ -633,14 +666,14 @@ def save_homeassistant_favorites(item_data: HomeAssistantFavoritesUpdate, sessio
 def toggle_homeassistant_entity(entity_id: str):
     base_url, token = _homeassistant_settings()
     domain, separator, _ = entity_id.partition(".")
-    if not separator or domain not in {"light", "switch", "input_boolean", "fan", "automation"}:
+    if not separator or domain not in {"light", "switch", "input_boolean", "fan", "automation", "scene"}:
         raise HTTPException(status_code=400, detail="Esta entidad no admite el control desde el panel.")
     try:
         states = _open_json(base_url + "/api/states", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         current = next((item.get("state") for item in states if item.get("entity_id") == entity_id), None)
         if current is None:
             raise HTTPException(status_code=404, detail="Home Assistant no encontró esa entidad.")
-        service = "turn_off" if current == "on" else "turn_on"
+        service = "turn_on" if domain == "scene" or current != "on" else "turn_off"
         body = json.dumps({"entity_id": entity_id}).encode("utf-8")
         result = _open_json(
             f"{base_url}/api/services/{domain}/{service}",

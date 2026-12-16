@@ -67,5 +67,10 @@ class HomeAssistantFavorite(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class HomeAssistantFavoriteSetup(SQLModel, table=True):
+    id: int = Field(default=1, primary_key=True)
+    defaults_imported: bool = True
+
+
 class HomeAssistantFavoritesUpdate(SQLModel):
     entity_ids: List[str]

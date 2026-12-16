@@ -81,7 +81,7 @@ echo
 export HOME_ASSISTANT_TOKEN
 ```
 
-En la página Casa, pulsa «Elegir favoritos» para seleccionar luces, interruptores, ventiladores o automatizaciones; puedes activarlos o desactivarlos desde allí. La selección queda guardada en la base de datos del panel y se comparte entre tablets. El servidor del panel debe poder alcanzar Home Assistant en esa dirección.
+En la página Casa aparecerán automáticamente las escenas «SensorMov OFF», «SensorMov ON», «Alarma OFF», «Alarma ON», «Alarma Total OFF» y «Alarma Total ON» si Home Assistant las publica con esos nombres. Pulsa «Activar» para ejecutar una escena. También puedes elegir otras luces, interruptores, ventiladores o automatizaciones desde «Elegir favoritos»; la selección queda guardada en la base de datos del panel y se comparte entre tablets. El servidor del panel debe poder alcanzar Home Assistant en esa dirección.
 
 ## Reproductor de Navidrome
 

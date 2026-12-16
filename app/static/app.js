@@ -796,16 +796,17 @@ async function loadHomeAssistantEntities() {
         if(!response.ok) throw new Error(data.detail || "No se pudieron consultar las entidades.");
         homeAssistantEntities=data.entities||[];
         const favorites=homeAssistantEntities.filter(entity=>entity.favorite);
-        setText("ha-stats",`${favorites.length} favoritos · ${homeAssistantEntities.length} entidades disponibles`);
+        const missingScenes=data.default_scenes_missing||[];
+        setText("ha-stats",missingScenes.length?`No encontré estas escenas: ${missingScenes.join(", ")}`:`${favorites.length} favoritos · ${homeAssistantEntities.length} entidades disponibles`);
         list.replaceChildren();
-        if(!favorites.length){const empty=document.createElement("p");empty.className="muted ha-favorites-empty";empty.textContent="Todavía no has elegido favoritos. Pulsa «Elegir favoritos» para seleccionar luces, interruptores, ventiladores o automatizaciones.";list.appendChild(empty);}
+        if(!favorites.length){const empty=document.createElement("p");empty.className="muted ha-favorites-empty";empty.textContent="No se encontraron tus escenas favoritas. Pulsa «Elegir favoritos» para buscarlas o revisar los nombres en Home Assistant.";list.appendChild(empty);}
         favorites.forEach(entity=>{
             const row=document.createElement("article");row.className="ha-favorite-item";
             const identity=document.createElement("div");identity.className="ha-favorite-identity";
             const name=document.createElement("strong");name.textContent=entity.name;
-            const detail=document.createElement("span");detail.textContent=entity.domain.replace("_"," ")+" · "+(entity.state==="on"?"Activo":entity.state==="off"?"Inactivo":entity.state);
+            const isScene=entity.domain==="scene";const detail=document.createElement("span");detail.textContent=isScene?"Escena · lista para activar":entity.domain.replace("_"," ")+" · "+(entity.state==="on"?"Activo":entity.state==="off"?"Inactivo":entity.state);
             identity.append(name,detail);
-            const toggle=document.createElement("button");toggle.type="button";toggle.className="ha-control-toggle";toggle.textContent=entity.domain==="automation"?(entity.state==="on"?"Desactivar":"Activar"):(entity.state==="on"?"Apagar":"Encender");toggle.disabled=["unavailable","unknown"].includes(entity.state);toggle.setAttribute("aria-label",`${toggle.textContent} ${entity.name}`);
+            const toggle=document.createElement("button");toggle.type="button";toggle.className="ha-control-toggle";toggle.textContent=isScene?"Activar":entity.domain==="automation"?(entity.state==="on"?"Desactivar":"Activar"):(entity.state==="on"?"Apagar":"Encender");toggle.disabled=!isScene&&["unavailable","unknown"].includes(entity.state);toggle.setAttribute("aria-label",`${toggle.textContent} ${entity.name}`);
             toggle.addEventListener("click",async()=>{toggle.disabled=true;try{const result=await apiFetch(`/api/homeassistant/entities/${encodeURIComponent(entity.entity_id)}/toggle`,{method:"POST"}),answer=await result.json();if(!result.ok)throw new Error(answer.detail||"Home Assistant no pudo controlar esta entidad.");await new Promise(resolve=>setTimeout(resolve,350));await loadHomeAssistantEntities();}catch(error){setText("ha-page-status",error.message);toggle.disabled=false;}});
             row.append(identity,toggle);list.appendChild(row);
         });
