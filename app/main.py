@@ -924,9 +924,11 @@ def navidrome_add_to_playlist(playlist_id: str, body: dict = Body(...)):
 
 
 @app.get("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
-def navidrome_remote_state(player: bool = False):
+def navidrome_remote_state(player: bool = False, position: int | None = None):
     if player:
         _navidrome_remote_state["player_seen"] = time.time()
+        if position is not None and _navidrome_remote_state["playing"]:
+            _navidrome_remote_state["position"] = max(0, min(int(position), 86400))
     state = dict(_navidrome_remote_state)
     state["player_online"] = time.time() - state["player_seen"] < 5
     return state
@@ -935,7 +937,7 @@ def navidrome_remote_state(player: bool = False):
 @app.post("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
 def navidrome_remote_command(body: dict = Body(...)):
     action = str(body.get("action", ""))
-    if action not in {"play", "resume", "pause", "stop", "next", "previous", "seek", "volume"}:
+    if action not in {"play", "play_next", "resume", "pause", "stop", "next", "previous", "seek", "volume"}:
         raise HTTPException(status_code=400, detail="Comando de reproducción no válido.")
     if action == "play":
         queue = body.get("queue", [])
@@ -947,6 +949,18 @@ def navidrome_remote_command(body: dict = Body(...)):
         length = len(_navidrome_remote_state["queue"])
         _navidrome_remote_state["index"] = (_navidrome_remote_state["index"] + (1 if action == "next" else -1)) % length
         _navidrome_remote_state.update(playing=True, position=0)
+    elif action == "play_next":
+        song = body.get("song")
+        if not isinstance(song, dict) or not song.get("id"):
+            raise HTTPException(status_code=400, detail="La canción para la cola no es válida.")
+        queue = list(_navidrome_remote_state["queue"])
+        if not queue:
+            _navidrome_remote_state.update(queue=[song], index=0, playing=True, position=0)
+            action = "play"
+        else:
+            insert_at = max(0, min(int(_navidrome_remote_state["index"]) + 1, len(queue)))
+            queue.insert(insert_at, song)
+            _navidrome_remote_state["queue"] = queue
     elif action == "pause":
         _navidrome_remote_state["playing"] = False
     elif action == "resume":
@@ -988,6 +1002,7 @@ def jellyfin_now_playing():
             play_state = session.get("PlayState") or {}
             ticks = item.get("RunTimeTicks") or 0
             playing.append({
+                "item_id": item.get("Id", ""),
                 "title": item.get("Name", "Contenido"),
                 "series": item.get("SeriesName", ""),
                 "user": session.get("UserName", ""),
@@ -1003,6 +1018,22 @@ def jellyfin_now_playing():
         return {"configured": True, "available": False, "message": message}
     except (URLError, TimeoutError, ValueError) as error:
         return {"configured": True, "available": False, "message": "No se pudo conectar con Jellyfin desde Ubuntu: " + str(error)}
+
+
+@app.get("/api/jellyfin/image/{item_id}", dependencies=[Depends(require_dashboard_login)])
+def jellyfin_now_playing_image(item_id: str):
+    base_url = os.getenv("JELLYFIN_URL", "").rstrip("/")
+    api_key = os.getenv("JELLYFIN_API_KEY", "")
+    if not base_url or not api_key:
+        raise HTTPException(status_code=503, detail="Jellyfin no está configurado.")
+    request = Request(f"{base_url}/Items/{quote(item_id, safe='')}/Images/Primary?maxWidth=640", headers={"X-Emby-Token": api_key})
+    try:
+        with urlopen(request, timeout=8) as remote:
+            return Response(remote.read(), media_type=remote.headers.get_content_type(), headers={"Cache-Control": "private, max-age=60"})
+    except HTTPError as error:
+        raise HTTPException(status_code=502, detail="Jellyfin no pudo entregar la miniatura.") from error
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(status_code=502, detail="No se pudo cargar la miniatura de Jellyfin.") from error
 
 
 @app.post("/api/navidrome/stream-ticket", dependencies=[Depends(require_dashboard_login)])

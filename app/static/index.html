@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261216b">
+    <link rel="stylesheet" href="/style.css?v=20261216c">
 
 </head>
 
@@ -155,7 +155,7 @@
                             <div class="media-reorder-handle" data-media-drag-handle>⠿ Arrastrar servicios multimedia</div>
                             <article class="smart-widget jellyfin-now-playing" data-widget-id="jellyfin">
                                 <div class="smart-widget-title"><span class="panel-label">JELLYFIN · AHORA</span><button id="jellyfin-refresh" class="quiet-button" type="button">Actualizar</button></div>
-                                <h3 id="jellyfin-title">Buscando reproducción…</h3><p id="jellyfin-detail" class="widget-subtle"></p>
+                                <div class="jellyfin-now-playing-body"><div class="jellyfin-artwork" id="jellyfin-artwork"><span aria-hidden="true">▶</span></div><div class="jellyfin-now-playing-info"><h3 id="jellyfin-title">Buscando reproducción…</h3><p id="jellyfin-detail" class="widget-subtle"></p><div class="jellyfin-progress"><span id="jellyfin-progress-fill"></span></div><small id="jellyfin-position"></small></div></div>
                             </article>
                             <article class="smart-widget media-teamspeak-card" data-widget-id="teamspeak">
                                 <div class="smart-widget-title"><span class="panel-label">TEAMSPEAK 3 · BOT</span><span class="widget-icon">◉</span></div>
@@ -354,10 +354,10 @@
                         <p class="music-next-label">A continuación: <strong id="music-next-track">—</strong></p>
                         <div class="music-progress-row"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción"><span id="music-duration">0:00</span></div>
                         <div class="music-controls">
-                            <button id="music-previous" type="button" aria-label="Canción anterior">⏮</button>
-                            <button id="music-play" class="music-play-button" type="button" aria-label="Reproducir">▶</button>
-                            <button id="music-next" type="button" aria-label="Canción siguiente">⏭</button>
-                            <button id="music-random" type="button" aria-label="Poner canción aleatoria" title="Poner una canción aleatoria">🔀</button>
+                            <button id="music-previous" type="button" aria-label="Canción anterior" title="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 6 8 12l11 6z"/></svg></button>
+                            <button id="music-play" class="music-play-button" type="button" aria-label="Reproducir" title="Reproducir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg></button>
+                            <button id="music-next" type="button" aria-label="Canción siguiente" title="Siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 6l11 6-11 6z"/></svg></button>
+                            <div class="music-random-menu"><button id="music-random" type="button" aria-label="Reproducción aleatoria" title="Opciones de reproducción aleatoria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M4 4l5 5m4 4 8 8"/></svg></button><div id="music-random-popover" class="music-random-popover hidden"><button id="music-play-next" type="button">Reproducir a continuación</button><button id="music-play-random" type="button">Reproducir aleatoriamente</button></div></div>
                             <input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
                         </div>
                         <div class="music-track-actions">
@@ -375,26 +375,21 @@
                         <button type="submit">Buscar</button>
                     </form>
                     <div class="music-library-actions">
-                        <span class="music-remote-help">En la PC: abre el Deck y activa el reproductor. La tablet enviará los controles a esa PC.</span>
+                        <label class="music-output-picker"><span>Salida</span><select id="music-output-select" aria-label="Dispositivo de reproducción"><option value="computer">PC · reproductor del Deck</option><option value="device">Este dispositivo</option></select></label>
                         <button id="music-player-enable" type="button" class="quiet-button">Activar reproductor de esta PC</button>
                         <span id="music-output-toggle" class="music-mode-label"></span>
                         <span id="music-remote-status" class="music-remote-status">Preparando control remoto…</span>
-                        <button id="music-playlist-create" type="button" class="quiet-button">＋ Lista</button>
-                        <button id="music-playlist-play" type="button" class="quiet-button">▶ Reproducir lista</button>
-                        <button id="music-favorites" type="button" class="quiet-button">♥ Favoritas</button>
+                        <button id="music-playlist-create" type="button" class="quiet-button">＋ Nueva lista</button>
                     </div>
+                    <nav class="music-library-tabs" aria-label="Biblioteca de música"><button class="is-active" type="button" data-music-library="tracks">Canciones</button><button type="button" data-music-library="playlists">Listas</button><button type="button" data-music-library="favorites">Favoritas <span id="music-favorite-count"></span></button></nav>
+                    <div id="music-playlist-shelf" class="music-playlist-shelf hidden"></div>
                     <p id="music-error" class="integration-error" aria-live="polite"></p>
                     <div id="music-results" class="music-results"><p class="muted">Conecta Navidrome desde la configuración del servidor.</p></div>
                 </div>
             </div>
         </section>
 
-        <div id="music-lyrics-modal" class="detail-modal hidden">
-            <section class="detail-modal-card music-lyrics-card" role="dialog" aria-modal="true" aria-labelledby="music-lyrics-title">
-                <header class="detail-modal-header"><div><p class="eyebrow">NAVIDROME</p><h2 id="music-lyrics-title">Letra</h2></div><button id="music-lyrics-close" type="button" aria-label="Cerrar letra">×</button></header>
-                <pre id="music-lyrics-text" class="music-lyrics-text">Busca una canción para consultar su letra.</pre>
-            </section>
-        </div>
+        <aside id="music-lyrics-panel" class="music-lyrics-panel hidden" aria-labelledby="music-lyrics-title"><header><div><p class="eyebrow">NAVIDROME · LETRA</p><h2 id="music-lyrics-title">Letra de la canción</h2></div><button id="music-lyrics-close" type="button" aria-label="Cerrar letra">×</button></header><pre id="music-lyrics-text" class="music-lyrics-text">Busca una canción para consultar su letra.</pre></aside>
 
         <div id="metric-detail-modal" class="detail-modal hidden">
             <section class="detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="detail-title">
@@ -753,7 +748,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261216b"></script>
+    <script src="/app.js?v=20261216c"></script>
 
 </body>
 
