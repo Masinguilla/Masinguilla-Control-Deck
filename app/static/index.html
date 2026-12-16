@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261215i">
+    <link rel="stylesheet" href="/style.css?v=20261216a">
 
 </head>
 
@@ -151,7 +151,8 @@
                 <section id="slide-media" class="swipe-page" data-slide-page="media">
                     <header class="swipe-page-heading"><p class="eyebrow">REPRODUCCIÓN EN EL SERVIDOR</p><h2>Multimedia</h2><p>Navidrome, TeamSpeak y contenido que se reproduce en Jellyfin.</p></header>
                     <div class="swipe-page-content media-page-content" id="page-content-media">
-                        <div class="media-status-grid">
+                        <div class="media-status-grid" data-drag-key="media-services">
+                            <div class="media-reorder-handle" data-media-drag-handle>⠿ Arrastrar servicios multimedia</div>
                             <article class="smart-widget jellyfin-now-playing" data-widget-id="jellyfin">
                                 <div class="smart-widget-title"><span class="panel-label">JELLYFIN · AHORA</span><button id="jellyfin-refresh" class="quiet-button" type="button">Actualizar</button></div>
                                 <h3 id="jellyfin-title">Buscando reproducción…</h3><p id="jellyfin-detail" class="widget-subtle"></p>
@@ -338,9 +339,9 @@
             </div>
         </section>
 
-        <section class="music-section" data-view="home" data-widget-id="navidrome">
+        <section class="music-section" data-view="home" data-widget-id="navidrome" data-drag-key="navidrome-player">
             <div class="section-heading music-section-heading">
-                <div><p class="eyebrow">TU BIBLIOTECA</p><h2>Navidrome</h2></div>
+                <div><p class="eyebrow">TU BIBLIOTECA</p><div class="music-heading-title"><h2>Navidrome</h2><span class="media-reorder-handle" data-media-drag-handle>⠿ Arrastrar</span></div></div>
                 <span id="music-status">Conectando…</span>
             </div>
             <div class="music-player-card">
@@ -368,6 +369,15 @@
                         <button type="submit">Buscar</button>
                         <button id="music-random" type="button" class="quiet-button">Aleatorio</button>
                     </form>
+                    <div class="music-library-actions">
+                        <span class="music-remote-help">Abre el Deck en la PC y actívala como reproductor; después selecciona esa salida en la tablet.</span>
+                        <button id="music-player-enable" type="button" class="quiet-button">Hacer reproductor de este equipo</button>
+                        <button id="music-output-toggle" type="button" class="quiet-button">Salida: este equipo</button>
+                        <select id="music-playlist-select" aria-label="Lista de reproducción"><option value="">Añadir a una lista…</option></select>
+                        <button id="music-playlist-create" type="button" class="quiet-button">＋ Lista</button>
+                        <button id="music-playlist-play" type="button" class="quiet-button">▶ Reproducir lista</button>
+                        <button id="music-favorites" type="button" class="quiet-button">♥ Favoritas</button>
+                    </div>
                     <p id="music-error" class="integration-error" aria-live="polite"></p>
                     <div id="music-results" class="music-results"><p class="muted">Conecta Navidrome desde la configuración del servidor.</p></div>
                 </div>
@@ -731,7 +741,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261215i"></script>
+    <script src="/app.js?v=20261216a"></script>
 
 </body>
 

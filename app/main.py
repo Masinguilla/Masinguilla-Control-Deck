@@ -29,7 +29,7 @@ from urllib.request import Request, urlopen
 
 import docker
 import psutil
-from fastapi import FastAPI, Depends, Header, HTTPException, Response
+from fastapi import FastAPI, Depends, Header, HTTPException, Response, Body
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import StreamingResponse
@@ -41,6 +41,7 @@ from app.models import HomeAssistantFavorite, HomeAssistantFavoriteSetup, HomeAs
 
 security = HTTPBasic()
 _navidrome_stream_tickets = {}
+_navidrome_remote_state = {"seq": 0, "action": "idle", "queue": [], "index": -1, "playing": False, "position": 0}
 _HOME_ASSISTANT_DEFAULT_SCENES = {
     "sensormov off", "sensormov on", "alarma off", "alarma on",
     "alarma total off", "alarma total on",
@@ -840,6 +841,94 @@ def navidrome_random():
     response = _navidrome_json("getRandomSongs", {"size": 20})
     songs = response.get("randomSongs", {}).get("song", [])
     return {"songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
+
+
+@app.get("/api/navidrome/starred", dependencies=[Depends(require_dashboard_login)])
+def navidrome_starred():
+    response = _navidrome_json("getStarred2")
+    songs = response.get("starred2", {}).get("song", [])
+    if isinstance(songs, dict):
+        songs = [songs]
+    return {"songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
+
+
+@app.post("/api/navidrome/star", dependencies=[Depends(require_dashboard_login)])
+def navidrome_star(body: dict = Body(...)):
+    song_id = str(body.get("song_id", "")).strip()
+    if not song_id:
+        raise HTTPException(status_code=400, detail="Falta el identificador de la canción.")
+    _navidrome_json("star" if body.get("starred") else "unstar", {"id": song_id})
+    return {"ok": True, "starred": bool(body.get("starred"))}
+
+
+@app.get("/api/navidrome/playlists", dependencies=[Depends(require_dashboard_login)])
+def navidrome_playlists():
+    response = _navidrome_json("getPlaylists")
+    playlists = response.get("playlists", {}).get("playlist", [])
+    if isinstance(playlists, dict):
+        playlists = [playlists]
+    return {"playlists": [{"id": item.get("id"), "name": item.get("name"), "songCount": item.get("songCount", 0)} for item in playlists]}
+
+
+@app.post("/api/navidrome/playlists", dependencies=[Depends(require_dashboard_login)])
+def navidrome_create_playlist(body: dict = Body(...)):
+    name = str(body.get("name", "")).strip()[:100]
+    if not name:
+        raise HTTPException(status_code=400, detail="Escribe un nombre para la lista.")
+    response = _navidrome_json("createPlaylist", {"name": name})
+    playlist = response.get("playlist", {})
+    return {"id": playlist.get("id"), "name": playlist.get("name", name)}
+
+
+@app.get("/api/navidrome/playlists/{playlist_id}", dependencies=[Depends(require_dashboard_login)])
+def navidrome_get_playlist(playlist_id: str):
+    response = _navidrome_json("getPlaylist", {"id": playlist_id})
+    playlist = response.get("playlist", {})
+    songs = playlist.get("entry", [])
+    if isinstance(songs, dict):
+        songs = [songs]
+    return {"id": playlist.get("id"), "name": playlist.get("name", "Lista"), "songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
+
+
+@app.post("/api/navidrome/playlists/{playlist_id}/add", dependencies=[Depends(require_dashboard_login)])
+def navidrome_add_to_playlist(playlist_id: str, body: dict = Body(...)):
+    song_id = str(body.get("song_id", "")).strip()
+    if not song_id:
+        raise HTTPException(status_code=400, detail="Falta el identificador de la canción.")
+    _navidrome_json("updatePlaylist", {"playlistId": playlist_id, "songIdToAdd": song_id})
+    return {"ok": True}
+
+
+@app.get("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
+def navidrome_remote_state():
+    return dict(_navidrome_remote_state)
+
+
+@app.post("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
+def navidrome_remote_command(body: dict = Body(...)):
+    action = str(body.get("action", ""))
+    if action not in {"play", "resume", "pause", "stop", "next", "previous", "seek"}:
+        raise HTTPException(status_code=400, detail="Comando de reproducción no válido.")
+    if action == "play":
+        queue = body.get("queue", [])
+        index = int(body.get("index", 0))
+        if not isinstance(queue, list) or not queue or index < 0 or index >= len(queue):
+            raise HTTPException(status_code=400, detail="La cola de reproducción no es válida.")
+        _navidrome_remote_state.update(queue=queue, index=index, playing=True, position=0)
+    elif action in {"next", "previous"} and _navidrome_remote_state["queue"]:
+        length = len(_navidrome_remote_state["queue"])
+        _navidrome_remote_state["index"] = (_navidrome_remote_state["index"] + (1 if action == "next" else -1)) % length
+        _navidrome_remote_state.update(playing=True, position=0)
+    elif action == "pause":
+        _navidrome_remote_state["playing"] = False
+    elif action == "resume":
+        _navidrome_remote_state["playing"] = True
+    elif action == "stop":
+        _navidrome_remote_state.update(playing=False, action="stop")
+    elif action == "seek":
+        _navidrome_remote_state["position"] = max(0, min(int(body.get("position", 0)), 86400))
+    _navidrome_remote_state.update(action=action, seq=_navidrome_remote_state["seq"] + 1)
+    return dict(_navidrome_remote_state)
 
 
 @app.get("/api/navidrome/now-playing", dependencies=[Depends(require_dashboard_login)])
