@@ -1658,6 +1658,16 @@ html,body { width:100%; height:100%; overflow:hidden; }
 .music-library-actions button,.music-library-actions select { min-height:29px; padding:0 8px; border:1px solid rgba(154,179,207,.18); border-radius:8px; background:rgba(255,255,255,.04); color:#d5e0eb; font-size:9px; }
 .music-library-actions select { max-width:165px; }
 .music-remote-help { flex-basis:100%; color:#91a1b4; font-size:9px; }
+.music-remote-status { color:#ffd08b; font-size:9px; }
+.music-remote-status.is-connected { color:#9ee6d3; }
+.music-mode-label { color:#9ee6d3; font-size:9px; }
+.music-track-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-top:8px; }
+.music-track-actions button,.music-track-actions select { min-height:28px; padding:0 8px; border:1px solid rgba(154,179,207,.18); border-radius:8px; color:#d5e0eb; background:rgba(255,255,255,.04); font-size:10px; }
+.music-track-actions button { cursor:pointer; }
+.music-track-actions button:disabled { opacity:.45; cursor:not-allowed; }
+.music-track-actions .is-starred { color:#ffcf70; }
+.music-lyrics-card { width:min(720px,100%); }
+.music-lyrics-text { max-height:min(62vh,600px); overflow:auto; margin:0; color:#dce7f1; font:inherit; line-height:1.75; white-space:pre-wrap; }
 .music-result { cursor:default; }
 .music-result-play,.music-result-action { flex:0 0 auto; width:27px; height:27px; display:grid; place-items:center; border:1px solid rgba(154,179,207,.15); border-radius:8px; color:#d5e0eb; background:rgba(255,255,255,.04); cursor:pointer; }
 .music-result-play { color:#10201f; background:#9ee6d3; }

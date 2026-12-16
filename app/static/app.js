@@ -677,14 +677,15 @@ function setupPagesAndWidgetCatalog() {
 function setupDraggableCards(){
     const selector=".swipe-page .metric-card,.swipe-page .smart-widget,.swipe-page .service-panel,.swipe-page .device-card,#page-content-media>.media-status-grid,#page-content-media>.music-section";
     const dragCardFrom=node=>node.closest("#page-content-media>.media-status-grid,#page-content-media>.music-section")||node.closest(selector);
-    const restore=()=>{document.querySelectorAll(selector).forEach((card,index)=>{card.dataset.dragKey=card.id||card.dataset.dragKey||`card-${index}`;card.dataset.dragCard="true";card.draggable=document.body.classList.contains("edit-mode");const parent=card.parentElement,key="masinguilla-card-order:"+(parent.id||parent.className);let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||"[]");}catch{}if(saved.length){const ordered=[...parent.children].sort((a,b)=>{const ai=saved.indexOf(a.dataset.dragKey),bi=saved.indexOf(b.dataset.dragKey);return (ai<0?999:ai)-(bi<0?999:bi);});ordered.forEach(item=>parent.appendChild(item));}});};
+    const orderKey=parent=>"masinguilla-card-order:"+(parent.id==="page-content-media"?"media-v2":parent.id||parent.className);
+    const restore=()=>{document.querySelectorAll(selector).forEach((card,index)=>{card.dataset.dragKey=card.id||card.dataset.dragKey||`card-${index}`;card.dataset.dragCard="true";card.draggable=document.body.classList.contains("edit-mode");const parent=card.parentElement,key=orderKey(parent);let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||"[]");}catch{}if(saved.length){const ordered=[...parent.children].sort((a,b)=>{const ai=saved.indexOf(a.dataset.dragKey),bi=saved.indexOf(b.dataset.dragKey);return (ai<0?999:ai)-(bi<0?999:bi);});ordered.forEach(item=>parent.appendChild(item));}});};
     restore();new MutationObserver(restore).observe(document.body,{attributes:true,attributeFilter:["class"]});
     let dragged=null;document.addEventListener("dragstart",event=>{const card=dragCardFrom(event.target);if(!document.body.classList.contains("edit-mode")||!card)return;dragged=card;card.classList.add("dragging");event.dataTransfer.effectAllowed="move";});
     document.addEventListener("dragend",()=>{dragged?.classList.remove("dragging");dragged=null;});
     document.addEventListener("dragover",event=>{const target=dragCardFrom(event.target);if(dragged&&target&&target!==dragged&&target.parentElement===dragged.parentElement)event.preventDefault();});
-    document.addEventListener("drop",event=>{const target=dragCardFrom(event.target);if(!dragged||!target||target===dragged||target.parentElement!==dragged.parentElement)return;event.preventDefault();const parent=target.parentElement,after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;parent.insertBefore(dragged,after?target.nextSibling:target);localStorage.setItem("masinguilla-card-order:"+(parent.id||parent.className),JSON.stringify([...parent.children].map(card=>card.dataset.dragKey)));});
+    document.addEventListener("drop",event=>{const target=dragCardFrom(event.target);if(!dragged||!target||target===dragged||target.parentElement!==dragged.parentElement)return;event.preventDefault();const parent=target.parentElement,after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;parent.insertBefore(dragged,after?target.nextSibling:target);localStorage.setItem(orderKey(parent),JSON.stringify([...parent.children].map(card=>card.dataset.dragKey)));});
     let mediaPointer=null;document.addEventListener("pointerdown",event=>{const handle=event.target.closest("#page-content-media [data-media-drag-handle]");if(!document.body.classList.contains("edit-mode")||!handle||event.button>0)return;const card=dragCardFrom(handle);if(!card)return;event.preventDefault();mediaPointer={card,pointerId:event.pointerId};card.classList.add("dragging");});
-    document.addEventListener("pointerup",event=>{if(!mediaPointer||mediaPointer.pointerId!==event.pointerId)return;const {card}=mediaPointer,target=dragCardFrom(document.elementFromPoint(event.clientX,event.clientY));card.classList.remove("dragging");if(target&&target!==card&&target.parentElement===card.parentElement){const parent=card.parentElement,after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;parent.insertBefore(card,after?target.nextSibling:target);localStorage.setItem("masinguilla-card-order:"+(parent.id||parent.className),JSON.stringify([...parent.children].map(item=>item.dataset.dragKey)));}mediaPointer=null;});
+    document.addEventListener("pointerup",event=>{if(!mediaPointer||mediaPointer.pointerId!==event.pointerId)return;const {card}=mediaPointer,target=dragCardFrom(document.elementFromPoint(event.clientX,event.clientY));card.classList.remove("dragging");if(target&&target!==card&&target.parentElement===card.parentElement){const parent=card.parentElement,after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;parent.insertBefore(card,after?target.nextSibling:target);localStorage.setItem(orderKey(parent),JSON.stringify([...parent.children].map(item=>item.dataset.dragKey)));}mediaPointer=null;});
     document.addEventListener("pointercancel",()=>{mediaPointer?.card.classList.remove("dragging");mediaPointer=null;});
 }
 
@@ -878,36 +879,57 @@ let musicStarred=new Set();
 let musicRemoteSeq=-1;
 let musicRemoteBusy=false;
 let musicShowFavorites=false;
-const musicIsRemote=()=>localStorage.getItem("masinguilla-music-output")==="computer";
+let musicRemotePlaying=false;
+const musicTouchDevice=()=>window.matchMedia("(pointer: coarse)").matches||/Android|iPad|Tablet/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const musicIsRemote=()=>{const saved=localStorage.getItem("masinguilla-music-output-v2");return saved===null?musicTouchDevice():saved==="computer";};
 const musicIsComputerPlayer=()=>localStorage.getItem("masinguilla-computer-player")==="true";
 
 async function musicRemoteCommand(action,extra={}) {
     const response=await apiFetch("/api/navidrome/remote",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
-    const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo enviar el control al reproductor.");return data;
+    const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo enviar el control al reproductor.");musicRemotePlaying=Boolean(data.playing);return data;
 }
 
 async function musicRemotePoll() {
-    if(!musicIsComputerPlayer()||musicRemoteBusy)return;
+    if(musicTouchDevice()||!musicIsComputerPlayer()||musicRemoteBusy)return;
     try {
-        const response=await apiFetch("/api/navidrome/remote"),state=await response.json();
+        const response=await apiFetch("/api/navidrome/remote?player=true"),state=await response.json();
+        musicRemotePlaying=Boolean(state.playing);
         if(!response.ok||state.seq===musicRemoteSeq)return;
         musicRemoteSeq=state.seq;const audio=document.getElementById("music-audio");
         if(state.action==="play"||state.action==="next"||state.action==="previous") {
             const song=state.queue?.[state.index];if(!song)return;
             musicQueue=state.queue;musicQueueIndex=state.index;
             musicRemoteBusy=true;await showMusicSong(song,state.index);const ticket=await apiFetch(`/api/navidrome/stream-ticket?song_id=${encodeURIComponent(song.id)}`,{method:"POST"});const stream=await ticket.json();if(!ticket.ok)throw new Error(stream.detail||"No se pudo preparar el audio.");
-            audio.src=stream.url;audio.currentTime=Number(state.position)||0;if(state.playing)await audio.play();else audio.pause();musicRemoteBusy=false;
+            audio.src=stream.url;audio.volume=Number(state.volume??0.8);audio.currentTime=Number(state.position)||0;if(state.playing)await audio.play();else audio.pause();musicRemoteBusy=false;
         } else if(state.action==="pause") audio.pause();
         else if(state.action==="resume") await audio.play();
         else if(state.action==="stop") {audio.pause();audio.removeAttribute("src");audio.load();}
         else if(state.action==="seek"&&audio.duration)audio.currentTime=Number(state.position)||0;
+        else if(state.action==="volume")audio.volume=Number(state.volume??0.8);
     } catch(error){musicRemoteBusy=false;document.getElementById("music-error").textContent=error.message;}
+}
+
+async function updateMusicRemoteStatus() {
+    if(!musicTouchDevice())return;
+    const status=document.getElementById("music-remote-status");
+    try{
+        const response=await apiFetch("/api/navidrome/remote"),state=await response.json();
+        if(!response.ok)throw new Error(state.detail||"No se pudo consultar el reproductor.");
+        musicRemotePlaying=Boolean(state.playing);
+        if(state.seq!==musicRemoteSeq){
+            musicRemoteSeq=state.seq;
+            if(["play","next","previous"].includes(state.action)&&state.queue?.[state.index]){musicQueue=state.queue;musicQueueIndex=state.index;await showMusicSong(musicQueue[musicQueueIndex],musicQueueIndex);}
+            if(state.action==="stop")setText("music-next-track","Reproducción detenida");
+        }
+        status.textContent=state.player_online?"PC conectada · control remoto listo":"Esperando el reproductor de la PC";
+        status.classList.toggle("is-connected",Boolean(state.player_online));
+    }catch(_){status.textContent="No se pudo consultar el reproductor de la PC";status.classList.remove("is-connected");}
 }
 
 async function loadMusicCollections() {
     try {
         const [playlistsResponse,starredResponse]=await Promise.all([apiFetch("/api/navidrome/playlists"),apiFetch("/api/navidrome/starred")]);
-        if(playlistsResponse.ok){const data=await playlistsResponse.json(),select=document.getElementById("music-playlist-select");select.replaceChildren(new Option("Añadir a una lista…",""));(data.playlists||[]).forEach(list=>select.add(new Option(`${list.name} (${list.songCount})`,list.id)));}
+        if(playlistsResponse.ok){const data=await playlistsResponse.json(),select=document.getElementById("music-playlist-select");select.replaceChildren(new Option("Elige una lista…",""));(data.playlists||[]).forEach(list=>select.add(new Option(`${list.name} (${list.songCount})`,list.id)));}
         if(starredResponse.ok){const data=await starredResponse.json();musicStarred=new Set((data.songs||[]).map(song=>String(song.id)));}
     } catch(_) { /* Funciones opcionales mientras Navidrome carga. */ }
 }
@@ -955,6 +977,47 @@ function drawMusicSongs(songs) {
         });
 }
 
+async function playRandomMusicSong() {
+    const errorNode=document.getElementById("music-error");errorNode.textContent="";
+    try {
+        const response=await apiFetch("/api/navidrome/random"),data=await response.json();
+        if(!response.ok)throw new Error(data.detail||"No se pudo obtener una canción aleatoria.");
+        const previousSong=musicQueue[musicQueueIndex]?.id;
+        musicQueue=data.songs||[];musicQueueIndex=-1;drawMusicSongs(musicQueue);
+        if(!musicQueue.length)throw new Error("Navidrome no devolvió canciones aleatorias.");
+        const candidates=musicQueue.map((song,index)=>({song,index})).filter(item=>item.song.id!==previousSong);
+        await playMusicSong((candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:{index:Math.floor(Math.random()*musicQueue.length)}).index);
+    } catch(error){errorNode.textContent=error.message;}
+}
+
+async function skipMusicSong(direction) {
+    if(!musicQueue.length){document.getElementById("music-error").textContent="Carga una búsqueda o una lista primero.";return;}
+    const index=(musicQueueIndex+direction+musicQueue.length)%musicQueue.length;
+    if(musicIsRemote()||musicIsComputerPlayer()){
+        try{const action=direction<0?"previous":"next";await musicRemoteCommand(action);musicQueueIndex=index;await showMusicSong(musicQueue[index],index);}
+        catch(error){document.getElementById("music-error").textContent=error.message;}
+    }else await playMusicSong(index);
+}
+
+function updateCurrentMusicActions() {
+    const song=musicQueue[musicQueueIndex],button=document.getElementById("music-current-favorite");
+    button.disabled=!song;
+    const starred=Boolean(song&&musicStarred.has(String(song.id)));
+    button.textContent=starred?"♥ Favorito":"♡ Favorito";button.classList.toggle("is-starred",starred);
+}
+
+async function showCurrentMusicLyrics() {
+    const song=musicQueue[musicQueueIndex],modal=document.getElementById("music-lyrics-modal"),textNode=document.getElementById("music-lyrics-text");
+    if(!song){document.getElementById("music-error").textContent="Reproduce o selecciona una canción primero.";return;}
+    document.getElementById("music-lyrics-title").textContent=song.title||"Letra";textNode.textContent="Buscando letra en Navidrome…";modal.classList.remove("hidden");
+    try{
+        const params=new URLSearchParams({title:song.title||"",artist:song.artist||""});
+        const response=await apiFetch(`/api/navidrome/lyrics/${encodeURIComponent(song.id)}?${params}`),data=await response.json();
+        if(!response.ok)throw new Error(data.detail||"No se pudo consultar la letra.");
+        textNode.textContent=data.available?data.lyrics:"Navidrome no tiene una letra disponible para esta canción.";
+    }catch(error){textNode.textContent=error.message;}
+}
+
 async function loadMusicCover(coverId,target) {
     try {
         const response=await apiFetch(`/api/navidrome/cover/${encodeURIComponent(coverId)}?size=96`);
@@ -968,7 +1031,7 @@ async function playMusicSong(index) {
     if(index<0||index>=musicQueue.length)return;
     const song=musicQueue[index], audio=document.getElementById("music-audio"), errorNode=document.getElementById("music-error");
     musicQueueIndex=index;errorNode.textContent="";
-    if(musicIsRemote()){
+    if(musicIsRemote()||musicIsComputerPlayer()){
         try{await musicRemoteCommand("play",{queue:musicQueue,index});await showMusicSong(song,index);document.getElementById("music-play").textContent="Ⅱ";return;}
         catch(error){errorNode.textContent=error.message;return;}
     }
@@ -979,6 +1042,7 @@ async function playMusicSong(index) {
     if(musicCoverObjectUrl)URL.revokeObjectURL(musicCoverObjectUrl);
     cover.hidden=true;musicCoverObjectUrl="";
     if(song.coverArt){try{const response=await apiFetch(`/api/navidrome/cover/${encodeURIComponent(song.coverArt)}?size=512`);if(response.ok){musicCoverObjectUrl=URL.createObjectURL(await response.blob());cover.src=musicCoverObjectUrl;cover.hidden=false;}}catch(_) {}}
+    updateCurrentMusicActions();
     try {
         const response=await apiFetch(`/api/navidrome/stream-ticket?song_id=${encodeURIComponent(song.id)}`,{method:"POST"});
         const data=await response.json();if(!response.ok)throw new Error(data.detail||"Navidrome no pudo preparar la reproducción.");
@@ -990,13 +1054,15 @@ async function playMusicSong(index) {
 
 async function showMusicSong(song,index) {
     setText("music-next-track",musicQueue[index+1]?.title||"Fin de la lista");setText("music-title",song.title||"Sin título");setText("music-artist",[song.artist,song.album].filter(Boolean).join(" · "));
+    document.getElementById("music-duration").textContent=musicTime(song.duration);document.getElementById("music-duration").dataset.seconds=Number(song.duration)||0;
     const cover=document.getElementById("music-cover");if(musicCoverObjectUrl)URL.revokeObjectURL(musicCoverObjectUrl);cover.hidden=true;musicCoverObjectUrl="";
     if(song.coverArt){try{const response=await apiFetch(`/api/navidrome/cover/${encodeURIComponent(song.coverArt)}?size=512`);if(response.ok){musicCoverObjectUrl=URL.createObjectURL(await response.blob());cover.src=musicCoverObjectUrl;cover.hidden=false;}}catch(_) {}}
+    updateCurrentMusicActions();
 }
 
 async function toggleMusicStar(song,button) {
     const starred=!musicStarred.has(String(song.id));
-    try{const response=await apiFetch("/api/navidrome/star",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song_id:song.id,starred})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo guardar el favorito.");starred?musicStarred.add(String(song.id)):musicStarred.delete(String(song.id));button.textContent=starred?"♥":"♡";button.classList.toggle("is-starred",starred);}
+    try{const response=await apiFetch("/api/navidrome/star",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song_id:song.id,starred})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo guardar el favorito.");starred?musicStarred.add(String(song.id)):musicStarred.delete(String(song.id));button.textContent=button.id==="music-current-favorite"?(starred?"♥ Favorito":"♡ Favorito"):(starred?"♥":"♡");button.classList.toggle("is-starred",starred);}
     catch(error){document.getElementById("music-error").textContent=error.message;}
 }
 
@@ -1009,27 +1075,31 @@ async function addMusicSongToPlaylist(song) {
 function setupMusicPlayer() {
     const audio=document.getElementById("music-audio");
     document.getElementById("music-search-form").addEventListener("submit",event=>{event.preventDefault();const query=document.getElementById("music-search-input").value.trim();if(query.length>=2)loadMusicSongs("/api/navidrome/search?q="+encodeURIComponent(query));});
-    document.getElementById("music-random").addEventListener("click",()=>loadMusicSongs("/api/navidrome/random"));
-    document.getElementById("music-play").addEventListener("click",async()=>{if(musicIsRemote()){try{await musicRemoteCommand(audio.paused?"resume":"pause");}catch(error){document.getElementById("music-error").textContent=error.message;}return;}if(!audio.src){if(musicQueue.length)await playMusicSong(Math.max(0,musicQueueIndex));return;}if(audio.paused){try{await audio.play();}catch(error){document.getElementById("music-error").textContent=error.message;}}else audio.pause();});
-    document.getElementById("music-previous").addEventListener("click",()=>musicIsRemote()?musicRemoteCommand("previous").catch(e=>document.getElementById("music-error").textContent=e.message):playMusicSong(Math.max(0,musicQueueIndex-1)));
-    document.getElementById("music-next").addEventListener("click",()=>musicIsRemote()?musicRemoteCommand("next").catch(e=>document.getElementById("music-error").textContent=e.message):playMusicSong((musicQueueIndex+1)%Math.max(musicQueue.length,1)));
-    document.getElementById("music-volume").addEventListener("input",event=>{audio.volume=Number(event.target.value);localStorage.setItem("masinguilla-music-volume",event.target.value);});
+    document.getElementById("music-random").addEventListener("click",playRandomMusicSong);
+    document.getElementById("music-play").addEventListener("click",async()=>{if(musicIsRemote()||musicIsComputerPlayer()){try{await musicRemoteCommand(musicRemotePlaying?"pause":"resume");}catch(error){document.getElementById("music-error").textContent=error.message;}return;}if(!audio.src){if(musicQueue.length)await playMusicSong(Math.max(0,musicQueueIndex));return;}if(audio.paused){try{await audio.play();}catch(error){document.getElementById("music-error").textContent=error.message;}}else audio.pause();});
+    document.getElementById("music-previous").addEventListener("click",()=>skipMusicSong(-1));
+    document.getElementById("music-next").addEventListener("click",()=>skipMusicSong(1));
+    document.getElementById("music-volume").addEventListener("change",event=>{const volume=Number(event.target.value);localStorage.setItem("masinguilla-music-volume",event.target.value);if(musicIsRemote()||musicIsComputerPlayer())musicRemoteCommand("volume",{volume}).catch(e=>document.getElementById("music-error").textContent=e.message);else audio.volume=volume;});
     audio.volume=Number(localStorage.getItem("masinguilla-music-volume")||0.8);
     document.getElementById("music-volume").value=audio.volume;
-    document.getElementById("music-seek").addEventListener("change",event=>{if(musicIsRemote()){musicRemoteCommand("seek",{position:Math.floor(Number(event.target.value)/1000*(Number(document.getElementById("music-duration").dataset.seconds)||0))}).catch(e=>document.getElementById("music-error").textContent=e.message);}else if(audio.duration)audio.currentTime=(Number(event.target.value)/1000)*audio.duration;});
+    document.getElementById("music-seek").addEventListener("change",event=>{if(musicIsRemote()||musicIsComputerPlayer()){musicRemoteCommand("seek",{position:Math.floor(Number(event.target.value)/1000*(Number(document.getElementById("music-duration").dataset.seconds)||0))}).catch(e=>document.getElementById("music-error").textContent=e.message);}else if(audio.duration)audio.currentTime=(Number(event.target.value)/1000)*audio.duration;});
     audio.addEventListener("timeupdate",()=>{if(audio.duration){document.getElementById("music-seek").value=Math.round(audio.currentTime/audio.duration*1000);document.getElementById("music-current-time").textContent=musicTime(audio.currentTime);document.getElementById("music-duration").textContent=musicTime(audio.duration);document.getElementById("music-duration").dataset.seconds=audio.duration;}});
     audio.addEventListener("play",()=>document.getElementById("music-play").textContent="Ⅱ");
     audio.addEventListener("pause",()=>document.getElementById("music-play").textContent="▶");
     audio.addEventListener("ended",()=>{if(musicIsComputerPlayer())musicRemoteCommand("next").catch(error=>document.getElementById("music-error").textContent=error.message);else if(musicQueueIndex+1<musicQueue.length)playMusicSong(musicQueueIndex+1);});
     audio.addEventListener("error",()=>{if(audio.currentSrc)document.getElementById("music-error").textContent="No se pudo reproducir el audio. Revisa la conexión de Navidrome.";});
     const playerToggle=document.getElementById("music-player-enable"),outputToggle=document.getElementById("music-output-toggle");
-    const refreshMusicModes=()=>{playerToggle.textContent=musicIsComputerPlayer()?"Este equipo es el reproductor ✓":"Hacer reproductor de este equipo";outputToggle.textContent=musicIsRemote()?"Salida: computadora ✓":"Salida: este equipo";};
-    playerToggle.addEventListener("click",()=>{localStorage.setItem("masinguilla-computer-player",musicIsComputerPlayer()?"false":"true");refreshMusicModes();musicRemoteSeq=-1;});
-    outputToggle.addEventListener("click",()=>{localStorage.setItem("masinguilla-music-output",musicIsRemote()?"local":"computer");refreshMusicModes();});
+    const refreshMusicModes=()=>{playerToggle.textContent=musicIsComputerPlayer()?"PC lista para reproducir ✓":"Activar reproductor de esta PC";outputToggle.textContent=musicIsRemote()?"La tablet controlará el audio de la PC":"Este navegador reproduce el audio";};
+    playerToggle.addEventListener("click",()=>{localStorage.setItem("masinguilla-computer-player",musicIsComputerPlayer()?"false":"true");refreshMusicModes();musicRemoteSeq=-1;musicRemotePoll();});
     document.getElementById("music-playlist-create").addEventListener("click",async()=>{const name=prompt("Nombre de la nueva lista de reproducción:");if(!name?.trim())return;try{const response=await apiFetch("/api/navidrome/playlists",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name.trim()})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo crear la lista.");await loadMusicCollections();document.getElementById("music-playlist-select").value=data.id||"";}catch(error){document.getElementById("music-error").textContent=error.message;}});
     document.getElementById("music-playlist-play").addEventListener("click",async()=>{const id=document.getElementById("music-playlist-select").value;if(!id){document.getElementById("music-error").textContent="Selecciona una lista de reproducción.";return;}try{const response=await apiFetch(`/api/navidrome/playlists/${encodeURIComponent(id)}`),data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudo abrir la lista.");musicQueue=data.songs||[];musicQueueIndex=-1;drawMusicSongs(musicQueue);if(musicQueue.length)await playMusicSong(0);else document.getElementById("music-error").textContent="Esta lista todavía no tiene canciones.";}catch(error){document.getElementById("music-error").textContent=error.message;}});
+    document.getElementById("music-current-favorite").addEventListener("click",()=>{const song=musicQueue[musicQueueIndex];if(!song){document.getElementById("music-error").textContent="Reproduce o selecciona una canción primero.";return;}toggleMusicStar(song,document.getElementById("music-current-favorite"));});
+    document.getElementById("music-add-current-playlist").addEventListener("click",()=>{const song=musicQueue[musicQueueIndex];if(!song){document.getElementById("music-error").textContent="Reproduce o selecciona una canción primero.";return;}addMusicSongToPlaylist(song);});
+    document.getElementById("music-lyrics").addEventListener("click",showCurrentMusicLyrics);
+    document.getElementById("music-lyrics-close").addEventListener("click",()=>document.getElementById("music-lyrics-modal").classList.add("hidden"));
     document.getElementById("music-favorites").addEventListener("click",async()=>{musicShowFavorites=true;try{const response=await apiFetch("/api/navidrome/starred"),data=await response.json();if(!response.ok)throw new Error(data.detail||"No se pudieron cargar las favoritas.");musicQueue=data.songs||[];musicQueueIndex=-1;drawMusicSongs(musicQueue); }catch(error){document.getElementById("music-error").textContent=error.message;}});
-    refreshMusicModes();loadMusicCollections();loadMusicStatus();setInterval(musicRemotePoll,900);
+    playerToggle.hidden=musicTouchDevice();
+    refreshMusicModes();loadMusicCollections();loadMusicStatus();setInterval(musicRemotePoll,900);updateMusicRemoteStatus();setInterval(updateMusicRemoteStatus,2500);
 }
 
 function setupTimers() {

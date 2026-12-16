@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261216a">
+    <link rel="stylesheet" href="/style.css?v=20261216b">
 
 </head>
 
@@ -357,8 +357,14 @@
                             <button id="music-previous" type="button" aria-label="Canción anterior">⏮</button>
                             <button id="music-play" class="music-play-button" type="button" aria-label="Reproducir">▶</button>
                             <button id="music-next" type="button" aria-label="Canción siguiente">⏭</button>
-                            <button id="music-volume-button" type="button" aria-label="Volumen">◖</button>
+                            <button id="music-random" type="button" aria-label="Poner canción aleatoria" title="Poner una canción aleatoria">🔀</button>
                             <input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
+                        </div>
+                        <div class="music-track-actions">
+                            <button id="music-current-favorite" type="button" title="Marcar la canción actual como favorita">♡ Favorito</button>
+                            <select id="music-playlist-select" aria-label="Lista de reproducción"><option value="">Elige una lista…</option></select>
+                            <button id="music-add-current-playlist" type="button" title="Añadir la canción actual a la lista">＋ Lista</button>
+                            <button id="music-lyrics" type="button">♫ Letra</button>
                         </div>
                         <audio id="music-audio" preload="metadata"></audio>
                     </div>
@@ -367,13 +373,12 @@
                     <form id="music-search-form" class="music-search-form">
                         <input id="music-search-input" type="search" minlength="2" placeholder="Buscar canciones, artistas o álbumes…">
                         <button type="submit">Buscar</button>
-                        <button id="music-random" type="button" class="quiet-button">Aleatorio</button>
                     </form>
                     <div class="music-library-actions">
-                        <span class="music-remote-help">Abre el Deck en la PC y actívala como reproductor; después selecciona esa salida en la tablet.</span>
-                        <button id="music-player-enable" type="button" class="quiet-button">Hacer reproductor de este equipo</button>
-                        <button id="music-output-toggle" type="button" class="quiet-button">Salida: este equipo</button>
-                        <select id="music-playlist-select" aria-label="Lista de reproducción"><option value="">Añadir a una lista…</option></select>
+                        <span class="music-remote-help">En la PC: abre el Deck y activa el reproductor. La tablet enviará los controles a esa PC.</span>
+                        <button id="music-player-enable" type="button" class="quiet-button">Activar reproductor de esta PC</button>
+                        <span id="music-output-toggle" class="music-mode-label"></span>
+                        <span id="music-remote-status" class="music-remote-status">Preparando control remoto…</span>
                         <button id="music-playlist-create" type="button" class="quiet-button">＋ Lista</button>
                         <button id="music-playlist-play" type="button" class="quiet-button">▶ Reproducir lista</button>
                         <button id="music-favorites" type="button" class="quiet-button">♥ Favoritas</button>
@@ -383,6 +388,13 @@
                 </div>
             </div>
         </section>
+
+        <div id="music-lyrics-modal" class="detail-modal hidden">
+            <section class="detail-modal-card music-lyrics-card" role="dialog" aria-modal="true" aria-labelledby="music-lyrics-title">
+                <header class="detail-modal-header"><div><p class="eyebrow">NAVIDROME</p><h2 id="music-lyrics-title">Letra</h2></div><button id="music-lyrics-close" type="button" aria-label="Cerrar letra">×</button></header>
+                <pre id="music-lyrics-text" class="music-lyrics-text">Busca una canción para consultar su letra.</pre>
+            </section>
+        </div>
 
         <div id="metric-detail-modal" class="detail-modal hidden">
             <section class="detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="detail-title">
@@ -741,7 +753,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261216a"></script>
+    <script src="/app.js?v=20261216b"></script>
 
 </body>
 

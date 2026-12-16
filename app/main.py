@@ -41,7 +41,7 @@ from app.models import HomeAssistantFavorite, HomeAssistantFavoriteSetup, HomeAs
 
 security = HTTPBasic()
 _navidrome_stream_tickets = {}
-_navidrome_remote_state = {"seq": 0, "action": "idle", "queue": [], "index": -1, "playing": False, "position": 0}
+_navidrome_remote_state = {"seq": 0, "action": "idle", "queue": [], "index": -1, "playing": False, "position": 0, "volume": 0.8, "player_seen": 0}
 _HOME_ASSISTANT_DEFAULT_SCENES = {
     "sensormov off", "sensormov on", "alarma off", "alarma on",
     "alarma total off", "alarma total on",
@@ -890,6 +890,30 @@ def navidrome_get_playlist(playlist_id: str):
     return {"id": playlist.get("id"), "name": playlist.get("name", "Lista"), "songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
 
 
+@app.get("/api/navidrome/lyrics/{song_id}", dependencies=[Depends(require_dashboard_login)])
+def navidrome_lyrics(song_id: str, title: str = "", artist: str = ""):
+    try:
+        response = _navidrome_json("getLyricsBySongId", {"id": song_id})
+        entries = response.get("lyricsList", {}).get("structuredLyrics", [])
+        if isinstance(entries, dict):
+            entries = [entries]
+        if entries:
+            entry = next((item for item in entries if item.get("kind") in {None, "main"}), entries[0])
+            lines = entry.get("line", [])
+            if isinstance(lines, dict):
+                lines = [lines]
+            return {"lyrics": "\n".join(str(line.get("value", "")) for line in lines), "synced": bool(entry.get("synced")), "available": bool(lines)}
+    except HTTPException:
+        pass
+
+    if not title.strip():
+        return {"lyrics": "", "synced": False, "available": False}
+    response = _navidrome_json("getLyrics", {"title": title, "artist": artist})
+    lyrics = response.get("lyrics", {})
+    value = lyrics.get("value", "") if isinstance(lyrics, dict) else ""
+    return {"lyrics": value, "synced": False, "available": bool(value)}
+
+
 @app.post("/api/navidrome/playlists/{playlist_id}/add", dependencies=[Depends(require_dashboard_login)])
 def navidrome_add_to_playlist(playlist_id: str, body: dict = Body(...)):
     song_id = str(body.get("song_id", "")).strip()
@@ -900,14 +924,18 @@ def navidrome_add_to_playlist(playlist_id: str, body: dict = Body(...)):
 
 
 @app.get("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
-def navidrome_remote_state():
-    return dict(_navidrome_remote_state)
+def navidrome_remote_state(player: bool = False):
+    if player:
+        _navidrome_remote_state["player_seen"] = time.time()
+    state = dict(_navidrome_remote_state)
+    state["player_online"] = time.time() - state["player_seen"] < 5
+    return state
 
 
 @app.post("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
 def navidrome_remote_command(body: dict = Body(...)):
     action = str(body.get("action", ""))
-    if action not in {"play", "resume", "pause", "stop", "next", "previous", "seek"}:
+    if action not in {"play", "resume", "pause", "stop", "next", "previous", "seek", "volume"}:
         raise HTTPException(status_code=400, detail="Comando de reproducción no válido.")
     if action == "play":
         queue = body.get("queue", [])
@@ -927,6 +955,8 @@ def navidrome_remote_command(body: dict = Body(...)):
         _navidrome_remote_state.update(playing=False, action="stop")
     elif action == "seek":
         _navidrome_remote_state["position"] = max(0, min(int(body.get("position", 0)), 86400))
+    elif action == "volume":
+        _navidrome_remote_state["volume"] = max(0.0, min(float(body.get("volume", 0.8)), 1.0))
     _navidrome_remote_state.update(action=action, seq=_navidrome_remote_state["seq"] + 1)
     return dict(_navidrome_remote_state)
 
