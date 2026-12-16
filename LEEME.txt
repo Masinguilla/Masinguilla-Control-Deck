@@ -1,0 +1,22 @@
+ACTUALIZACION DEL REPRODUCTOR DE NAVIDROME
+
+Contenido:
+- app/main.py
+- app/static/app.js
+- app/static/index.html
+- app/static/style.css
+
+Cambios:
+- Play inicia una canción aleatoria cuando no hay canción ni cola cargada.
+- Shuffle ahora es un interruptor independiente, con estado visual y persistente.
+- La siguiente canción y el avance automático respetan Shuffle.
+- Al terminar la cola en modo normal, el reproductor se detiene; en Shuffle elige otra canción.
+- El control remoto sincroniza el modo Shuffle y actualiza la cola al añadir una canción siguiente.
+- Se conserva el botón para reproducir una canción aleatoria y el de añadir una aleatoria a continuación.
+
+IMPORTANTE:
+- Este ZIP no contiene .env, base de datos ni credenciales.
+- Antes de instalar, hacer copia de seguridad de los cuatro archivos actuales.
+- Detener Uvicorn con Ctrl+C antes de sustituir app/main.py.
+- Extraer el ZIP en la raíz del proyecto /home/administrador/Masinguilla-Control-Deck/
+- Reiniciar Uvicorn en la misma terminal donde están definidas las variables de entorno.

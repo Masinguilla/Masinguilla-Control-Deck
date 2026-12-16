@@ -1818,3 +1818,428 @@ html,body { width:100%; height:100%; overflow:hidden; }
 .ha-favorite-option span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ha-favorite-option small { color:#8193a9; font-size:8px; text-transform:capitalize; }
 @media(max-width:560px) { .ha-favorites-toolbar { flex-wrap:wrap; } .ha-favorites-toolbar>div { flex-basis:60%; } .ha-favorites-toolbar .widget-link { order:3; } .ha-favorite-picker { flex-basis:48%; } }
+
+/* Estado visible del modo aleatorio del reproductor */
+.music-controls #music-shuffle.is-active {
+    color: #9ee6d3;
+    background: rgba(158,230,211,.14);
+    box-shadow: inset 0 0 0 1px rgba(158,230,211,.35);
+}
+
+/* FIX: evitar que Navidrome invada las tarjetas multimedia */
+.media-page-content>.music-section {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.media-page-content .music-player-card {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+}
+
+.media-page-content .music-now-playing,
+.media-page-content .music-library {
+    min-height: 0;
+}
+
+/* AJUSTE VISUAL: aprovechar mejor la diapositiva Multimedia */
+#slide-media .swipe-page-heading {
+    margin: 0 0 6px;
+}
+
+#slide-media .swipe-page-heading h2 {
+    font-size: 20px;
+    margin: 0 0 3px;
+}
+
+#slide-media .swipe-page-heading>p:last-child {
+    display: none;
+}
+
+#slide-media .media-page-content {
+    height: calc(100% - 42px);
+    gap: 6px;
+}
+
+#slide-media .music-section-heading {
+    margin: 0;
+}
+
+#slide-media .music-section-heading h2 {
+    font-size: 17px;
+    margin: 0;
+}
+
+#slide-media .music-section-heading>span {
+    font-size: 10px;
+}
+
+#slide-media .media-status-grid {
+    grid-auto-rows: 100px;
+    align-items: stretch;
+}
+
+#slide-media .media-status-grid>.smart-widget {
+    height: 100px;
+    min-height: 0;
+    padding: 8px;
+}
+
+#slide-media .music-player-card {
+    min-height: 0;
+}
+
+#slide-media .music-now-playing {
+    min-height: 0;
+    padding: 9px;
+}
+
+#slide-media .music-library {
+    min-height: 0;
+    padding: 9px;
+}
+
+/* TABLET SAMSUNG - ajustes exclusivos de Multimedia */
+
+/* Horizontal: 1333 x 639 */
+@media (min-width:1101px) and (max-height:700px) and (orientation:landscape) and (pointer:coarse) {
+    #slide-media .swipe-page-heading {
+        margin:0 0 3px;
+    }
+
+    #slide-media .swipe-page-heading h2 {
+        font-size:18px;
+        margin:0;
+    }
+
+    #slide-media .media-page-content {
+        height:calc(100% - 32px);
+        gap:4px;
+    }
+
+    #slide-media .media-status-grid {
+        grid-auto-rows:64px;
+        gap:5px;
+    }
+
+    #slide-media .media-status-grid>.smart-widget {
+        height:64px;
+        min-height:0;
+        padding:5px 7px;
+    }
+
+    #slide-media .music-player-card {
+        grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);
+        min-height:0;
+    }
+
+    #slide-media .music-now-playing {
+        align-items:center;
+        gap:8px;
+        padding:7px;
+    }
+
+    #slide-media .music-artwork {
+        width:78px;
+        font-size:28px;
+        border-radius:9px;
+    }
+
+    #slide-media .music-track-info h3 {
+        margin:4px 0 2px;
+        font-size:15px;
+    }
+
+    #slide-media .music-track-info>p,
+    #slide-media .music-next-label {
+        margin:2px 0;
+        font-size:9px;
+    }
+
+    #slide-media .music-progress-row {
+        gap:5px;
+        margin:5px 0 3px;
+    }
+
+    #slide-media .music-controls {
+        gap:2px;
+    }
+
+    #slide-media .music-controls button {
+        width:26px;
+        height:26px;
+        font-size:12px;
+    }
+
+    #slide-media .music-controls .music-play-button {
+        width:31px;
+        height:31px;
+    }
+
+    #slide-media .music-controls #music-volume {
+        width:40px;
+    }
+
+    #slide-media .music-track-actions {
+        gap:3px;
+        margin-top:4px;
+    }
+
+    #slide-media .music-track-actions button,
+    #slide-media .music-track-actions select {
+        min-height:24px;
+        padding:0 5px;
+        font-size:9px;
+    }
+
+    #slide-media .music-library {
+        padding:6px;
+    }
+
+    #slide-media .music-search-form {
+        gap:4px;
+        margin-bottom:3px;
+    }
+
+    #slide-media .music-search-form input,
+    #slide-media .music-search-form button {
+        height:28px;
+    }
+
+    #slide-media .music-library-actions {
+        gap:3px;
+        margin-bottom:3px;
+    }
+
+    #slide-media .music-library-actions button,
+    #slide-media .music-library-actions select {
+        min-height:23px;
+        padding:0 5px;
+        font-size:8px;
+    }
+
+    #slide-media .music-library-tabs {
+        margin:2px 0 4px;
+    }
+
+    #slide-media .music-library-tabs button {
+        min-height:27px;
+    }
+
+    #slide-media .music-results {
+        flex:1 1 auto;
+        min-height:45px;
+        max-height:none;
+        overflow-y:auto;
+    }
+
+    #slide-media .music-result {
+        min-height:39px;
+        padding:4px 6px;
+    }
+
+    #slide-media .music-result-art {
+        width:30px;
+        height:30px;
+    }
+}
+
+/* Vertical: tablet Samsung de 800 px */
+@media (min-width:761px) and (max-width:900px) and (orientation:portrait) {
+    #slide-media .media-page-content {
+        height:auto;
+        min-height:0;
+        gap:6px;
+    }
+
+    #slide-media .music-section {
+        flex:0 0 auto;
+        min-height:0;
+    }
+
+    #slide-media .music-player-card {
+        display:grid;
+        grid-template-columns:minmax(0,1fr);
+        grid-template-rows:auto minmax(390px,auto);
+        flex:0 0 auto;
+        height:auto;
+        min-height:0;
+    }
+
+    #slide-media .music-now-playing {
+        display:grid;
+        grid-template-columns:92px minmax(0,1fr);
+        align-items:center;
+        gap:10px;
+        padding:10px;
+    }
+
+    #slide-media .music-artwork {
+        width:92px;
+        font-size:30px;
+    }
+
+    #slide-media .music-track-info h3 {
+        margin:5px 0 2px;
+        font-size:17px;
+    }
+
+    #slide-media .music-track-info>p,
+    #slide-media .music-next-label {
+        margin:3px 0;
+        font-size:10px;
+    }
+
+    #slide-media .music-progress-row {
+        margin:7px 0 4px;
+    }
+
+    #slide-media .music-controls {
+        gap:4px;
+    }
+
+    #slide-media .music-controls button {
+        width:30px;
+        height:30px;
+    }
+
+    #slide-media .music-controls .music-play-button {
+        width:36px;
+        height:36px;
+    }
+
+    #slide-media .music-track-actions {
+        gap:4px;
+        margin-top:5px;
+    }
+
+    #slide-media .music-track-actions button,
+    #slide-media .music-track-actions select {
+        min-height:27px;
+        font-size:9px;
+    }
+
+    #slide-media .music-library {
+        display:flex;
+        flex-direction:column;
+        min-height:390px;
+        max-height:48dvh;
+        padding:9px;
+        overflow:hidden;
+    }
+
+    #slide-media .music-search-form input,
+    #slide-media .music-search-form button {
+        height:32px;
+    }
+
+    #slide-media .music-results {
+        flex:1 1 auto;
+        min-height:150px;
+        max-height:none;
+        overflow-y:auto;
+    }
+
+    #slide-media .music-result {
+        min-height:46px;
+    }
+}
+
+/* PERSONALIZACIÓN DE TAMAÑOS - MULTIMEDIA */
+#slide-media {
+    --media-status-height: 100px;
+    --media-playlist-height: 112px;
+    --media-playlist-width: 132px;
+    --media-song-height: 56px;
+    --media-song-artwork: 40px;
+}
+
+#slide-media .media-status-grid {
+    grid-auto-rows: var(--media-status-height);
+}
+
+#slide-media .media-status-grid > .smart-widget {
+    height: var(--media-status-height);
+}
+
+#slide-media .music-playlist-shelf {
+    grid-template-columns: repeat(auto-fill, minmax(var(--media-playlist-width), 1fr));
+}
+
+#slide-media .music-playlist-card {
+    min-height: var(--media-playlist-height);
+}
+
+#slide-media .music-result {
+    min-height: var(--media-song-height);
+}
+
+#slide-media .music-result-art {
+    width: var(--media-song-artwork);
+    height: var(--media-song-artwork);
+    flex-basis: var(--media-song-artwork);
+}
+
+.media-size-controls {
+    display: none;
+    padding: 10px;
+    margin: 5px 0 8px;
+    border: 1px solid rgba(158,230,211,.3);
+    border-radius: 12px;
+    background: rgba(13,27,40,.96);
+}
+
+body.edit-mode #slide-media .media-size-controls {
+    display: block;
+}
+
+.media-size-controls-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+    color: #9ee6d3;
+    font-size: 12px;
+}
+
+.media-size-controls-heading button {
+    padding: 6px 10px;
+    border: 1px solid rgba(158,230,211,.3);
+    border-radius: 8px;
+    color: #dce9ef;
+    background: rgba(158,230,211,.1);
+    cursor: pointer;
+}
+
+.media-size-controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 9px 14px;
+}
+
+.media-size-control {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    color: #dce9ef;
+    font-size: 11px;
+}
+
+.media-size-control output {
+    color: #9ee6d3;
+    font-weight: 700;
+}
+
+.media-size-control input {
+    width: 100%;
+    min-height: 25px;
+    accent-color: #9ee6d3;
+}
+
+@media (max-width: 600px) {
+    .media-size-controls-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

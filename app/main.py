@@ -1,4 +1,4 @@
-﻿
+
 # ============================================================
 # MASINGUILLA CONTROL DECK
 # Backend principal de la aplicación
@@ -41,7 +41,7 @@ from app.models import HomeAssistantFavorite, HomeAssistantFavoriteSetup, HomeAs
 
 security = HTTPBasic()
 _navidrome_stream_tickets = {}
-_navidrome_remote_state = {"seq": 0, "action": "idle", "queue": [], "index": -1, "playing": False, "position": 0, "volume": 0.8, "player_seen": 0}
+_navidrome_remote_state = {"seq": 0, "action": "idle", "queue": [], "index": -1, "playing": False, "position": 0, "volume": 0.8, "shuffle": False, "player_seen": 0}
 _HOME_ASSISTANT_DEFAULT_SCENES = {
     "sensormov off", "sensormov on", "alarma off", "alarma on",
     "alarma total off", "alarma total on",
@@ -94,12 +94,12 @@ def require_dashboard_login(credentials: HTTPBasicCredentials = Depends(security
         )
 
     user_ok = secrets.compare_digest(credentials.username, expected_user)
-    password_ok = secrets.compare_digest(credentials.password, expected_password)
+    password_ok = secrets.compare_digest(credentials.password.encode("utf-8"), expected_password.encode("utf-8"))
     if not (user_ok and password_ok):
         raise HTTPException(
             status_code=401,
             detail="Credenciales incorrectas.",
-            headers={"WWW-Authenticate": "Basic"},
+
         )
 
 
@@ -937,7 +937,7 @@ def navidrome_remote_state(player: bool = False, position: int | None = None):
 @app.post("/api/navidrome/remote", dependencies=[Depends(require_dashboard_login)])
 def navidrome_remote_command(body: dict = Body(...)):
     action = str(body.get("action", ""))
-    if action not in {"play", "play_next", "resume", "pause", "stop", "next", "previous", "seek", "volume"}:
+    if action not in {"play", "play_next", "resume", "pause", "stop", "next", "previous", "seek", "volume", "shuffle"}:
         raise HTTPException(status_code=400, detail="Comando de reproducción no válido.")
     if action == "play":
         queue = body.get("queue", [])
@@ -971,6 +971,8 @@ def navidrome_remote_command(body: dict = Body(...)):
         _navidrome_remote_state["position"] = max(0, min(int(body.get("position", 0)), 86400))
     elif action == "volume":
         _navidrome_remote_state["volume"] = max(0.0, min(float(body.get("volume", 0.8)), 1.0))
+    elif action == "shuffle":
+        _navidrome_remote_state["shuffle"] = bool(body.get("enabled", False))
     _navidrome_remote_state.update(action=action, seq=_navidrome_remote_state["seq"] + 1)
     return dict(_navidrome_remote_state)
 
