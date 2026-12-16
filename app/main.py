@@ -752,15 +752,20 @@ def _ts3audiobot_request(command: str):
     if not base_url or not username or not token:
         raise HTTPException(status_code=503, detail="Configura TS3AUDIOBOT_URL, TS3AUDIOBOT_USER y TS3AUDIOBOT_TOKEN en Ubuntu.")
     auth = base64.b64encode(f"{username}:{token}".encode()).decode()
-    url = f"{base_url}/api/bot/use/{quote(bot_id, safe='')}/(/{'/'.join(quote(part, safe='') for part in command.split('/'))})"
+    encoded_command = quote(command, safe="/()")
+    url = f"{base_url}/api/bot/use/{quote(bot_id, safe='')}/(/{encoded_command})"
     request = Request(url, headers={"Authorization": "Basic " + auth, "Accept": "application/json"})
     try:
         with urlopen(request, timeout=6) as response:
             payload = response.read().decode("utf-8", errors="replace")
         try:
-            return json.loads(payload)
+            result = json.loads(payload)
         except ValueError:
             return payload
+        if isinstance(result, dict) and result.get("ErrorCode") not in (None, 0, "0"):
+            detail = result.get("ErrorMessage") or result.get("ErrorName") or "El bot devolvió un error sin detalle."
+            raise HTTPException(status_code=502, detail=f"TS3AudioBot: {detail}")
+        return result
     except HTTPError as error:
         raise HTTPException(status_code=502, detail=f"TS3AudioBot rechazó la llamada (HTTP {error.code}).") from error
     except (URLError, TimeoutError, OSError) as error:
@@ -770,7 +775,7 @@ def _ts3audiobot_request(command: str):
 @app.get("/api/teamspeak-bot", dependencies=[Depends(require_dashboard_login)])
 def get_teamspeak_bot_status():
     try:
-        return {"configured": True, "song": _ts3audiobot_request("song"), "queue": _ts3audiobot_request("list")}
+        return {"configured": True, "song": _ts3audiobot_request("song")}
     except HTTPException as error:
         if error.status_code == 503:
             return {"configured": False, "message": error.detail}
@@ -779,7 +784,7 @@ def get_teamspeak_bot_status():
 
 @app.post("/api/teamspeak-bot/{action}", dependencies=[Depends(require_dashboard_login)])
 def control_teamspeak_bot(action: str):
-    commands = {"pause": "pause", "next": "next", "previous": "previous", "stop": "stop"}
+    commands = {"pause": "pause", "play": "play", "next": "next", "previous": "previous", "stop": "stop"}
     if action not in commands:
         raise HTTPException(status_code=400, detail="Acción del bot no permitida.")
     return {"ok": True, "result": _ts3audiobot_request(commands[action])}
