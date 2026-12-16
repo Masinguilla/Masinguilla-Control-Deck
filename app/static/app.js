@@ -542,39 +542,22 @@ function botResultText(value){
     if(Array.isArray(value))return value.map(botResultText).filter(Boolean).join(" · ");
     if(typeof value==="object"){
         if(value.ErrorMessage)return value.ErrorMessage;
-        for(const key of ["Value","value","Song","song","Current","current"]){if(value[key]!==undefined)return botResultText(value[key]);}
-        const title=value.Title||value.title||value.Name||value.name;
-        if(title){const artist=value.Artist||value.artist;return [title,artist].filter(Boolean).join(" · ");}
+        for(const key of ["Title","title","Song","song","Name","name","Value","value","Current"]){if(value[key]&&typeof value[key]==="string")return value[key];}
         return JSON.stringify(value);
     }
     return String(value);
 }
 
-function setTeamSpeakBotControlsEnabled(enabled){document.querySelectorAll("[data-tsbot-action]").forEach(button=>button.disabled=!enabled);}
-
 async function loadTeamSpeakBot(){
-    setTeamSpeakBotControlsEnabled(false);
-    try {
-        const response=await apiFetch("/api/teamspeak-bot"),data=await response.json();
-        if(!response.ok||data.available===false)throw new Error(data.detail||data.message||"TS3AudioBot no responde.");
-        if(!data.configured){setText("tsbot-state","Sin configurar");setText("tsbot-detail",data.message);return;}
-        setTeamSpeakBotControlsEnabled(true);
-        setText("tsbot-state","Conectado");setText("tsbot-track",botResultText(data.song)||"No hay canción activa");
-        const song=data.song?.Value||data.song||{};
-        const artist=song.Artist||song.artist||"";
-        const duration=song.Duration||song.duration||"";
-        setText("tsbot-detail",[artist,duration].filter(Boolean).join(" · ")||"Reproducción conectada a TS3AudioBot");
-    } catch(error){setText("tsbot-state","Error de API");setText("tsbot-detail",error.message);}
+    try{const response=await apiFetch("/api/teamspeak-bot"),data=await response.json();if(!response.ok||data.available===false)throw new Error(data.detail||data.message||"TS3AudioBot no responde.");if(!data.configured){setText("tsbot-state","Sin configurar");setText("tsbot-queue",data.message);return;}setText("tsbot-state","Conectado");setText("tsbot-track",botResultText(data.song)||"Reproducción sin título");setText("tsbot-queue",botResultText(data.queue).slice(0,220));}
+    catch(error){setText("tsbot-state","No disponible");setText("tsbot-queue",error.message);}
 }
 
 async function controlTeamSpeakBot(action){
-    setTeamSpeakBotControlsEnabled(false);
-    try {
-        const response=await apiFetch(`/api/teamspeak-bot/${action}`,{method:"POST"}),data=await response.json();
-        if(!response.ok)throw new Error(data.detail||"El bot rechazó el control.");
-        setText("tsbot-state","Comando enviado");setTimeout(loadTeamSpeakBot,700);
-    } catch(error){setText("tsbot-state","Error");setText("tsbot-detail",error.message);setTeamSpeakBotControlsEnabled(true);}
+    try{const response=await apiFetch(`/api/teamspeak-bot/${action}`,{method:"POST"}),data=await response.json();if(!response.ok)throw new Error(data.detail||"El bot rechazó el control.");setText("tsbot-state","Comando enviado");window.setTimeout(loadTeamSpeakBot,500);}
+    catch(error){setText("tsbot-state","Error");setText("tsbot-queue",error.message);}
 }
+
 async function loadNextcloudFolders(){
     const list=document.getElementById("nextcloud-folders"),status=document.getElementById("nextcloud-status");list.replaceChildren();status.textContent="Leyendo carpetas…";
     try{const response=await apiFetch("/api/nextcloud/folders"),data=await response.json();if(!response.ok||data.available===false||!data.configured)throw new Error(data.message||data.detail||"No se pudo conectar con Nextcloud.");status.textContent=`${data.folders.length} carpetas en tu cuenta`;if(!data.folders.length){list.textContent="No hay carpetas en la raíz de tu cuenta.";return;}data.folders.forEach(folder=>{const link=document.createElement("a");link.className="nextcloud-folder";link.href=folder.url;link.target="_blank";link.rel="noopener";const icon=document.createElement("span");icon.textContent="▰";const name=document.createElement("strong");name.textContent=folder.name;link.append(icon,name);list.appendChild(link);});}
@@ -587,6 +570,17 @@ async function loadInfrastructureStatus(){
         setText("adguard-state",adguard.reachable?"En línea":"Sin conexión");setText("adguard-detail",adguard.stats_error||adguard.message);const stats=adguard.stats||{},sumStats=values=>Array.isArray(values)?values.reduce((sum,value)=>sum+(Number(value)||0),0):(Number(values)||0);setText("adguard-queries",stats.num_dns_queries!==undefined?Number(stats.num_dns_queries).toLocaleString("es-ES"):Array.isArray(stats.dns_queries)?sumStats(stats.dns_queries).toLocaleString("es-ES"):"Sin API");setText("adguard-blocked",stats.num_blocked_filtering!==undefined?Number(stats.num_blocked_filtering).toLocaleString("es-ES"):Array.isArray(stats.blocked_filtering)?sumStats(stats.blocked_filtering).toLocaleString("es-ES"):"—");setText("adguard-cpu",adguard.resources?`${adguard.resources.cpu_percent}%`:"—");setText("adguard-memory",adguard.resources?`${formatBytes(adguard.resources.memory_used)} / ${formatBytes(adguard.resources.memory_limit)}`:"—");
         setText("nginx-state",nginx.reachable?"En línea":"Sin conexión");setText("nginx-detail",nginx.message);setText("nginx-container",nginx.container_state||"No detectado");setText("nginx-cpu",nginx.resources?`${nginx.resources.cpu_percent}%`:"—");setText("nginx-memory",nginx.resources?`${formatBytes(nginx.resources.memory_used)} / ${formatBytes(nginx.resources.memory_limit)}`:"—");
     }catch(error){setText("adguard-state","Error");setText("adguard-detail",error.message);setText("nginx-state","Error");setText("nginx-detail",error.message);}
+}
+
+async function loadNavidromeNowPlaying() {
+    const target=document.getElementById("navidrome-server-playing");if(!target)return;
+    try {
+        const response=await apiFetch("/api/navidrome/now-playing");const data=await response.json();
+        if(!response.ok)throw new Error(data.detail||"No se pudo leer la reproducción de Navidrome.");
+        target.replaceChildren();
+        if(!data.sessions?.length){target.textContent="No hay reproducción activa en otros clientes.";return;}
+        data.sessions.forEach(item=>{const line=document.createElement("p");line.textContent=`${item.title||"Canción"} · ${item.artist||""} · ${item.playerName||item.username||"Dispositivo"}`;target.appendChild(line);});
+    } catch(error){target.textContent=error.message;}
 }
 
 async function loadJellyfinNowPlaying() {
@@ -648,7 +642,7 @@ function setupPagesAndWidgetCatalog() {
         if (page === "docker") {loadStacks();loadDockerContainers();}
         if (page === "network") loadTailscale();
         if (page === "homeassistant") loadHomeAssistant();
-        if (page === "media") {loadJellyfinNowPlaying();loadTeamSpeakStatus();loadTeamSpeakBot();}
+        if (page === "media") {loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();loadTeamSpeakBot();}
         if (page === "nextcloud") loadNextcloudFolders();
         if (page === "infrastructure") loadInfrastructureStatus();
         if (page === "planner") loadPlannerMonth();
@@ -665,7 +659,6 @@ function setupPagesAndWidgetCatalog() {
     const savedPage=localStorage.getItem("masinguilla-active-page");
     if(savedPage&&pageOrder.includes(savedPage))selectPage(savedPage);else updateCurrentPage();
     document.getElementById("jellyfin-refresh").addEventListener("click",loadJellyfinNowPlaying);
-    document.getElementById("tsbot-refresh").addEventListener("click",loadTeamSpeakBot);
     document.getElementById("nextcloud-refresh").addEventListener("click",loadNextcloudFolders);
     document.getElementById("refresh-stacks").addEventListener("click",()=>{loadStacks();loadDockerContainers();});
     document.querySelectorAll("[data-tsbot-action]").forEach(button=>button.addEventListener("click",()=>controlTeamSpeakBot(button.dataset.tsbotAction)));
@@ -1189,5 +1182,5 @@ document.addEventListener("DOMContentLoaded", () => {
     updateClock();
     window.setInterval(updateClock,1000);
     window.setInterval(loadSystemMetrics,2500);
-    window.setInterval(()=>{const page=document.querySelector(".page-tab.active")?.dataset.pageTarget;if(page==="docker"){loadStacks();loadDockerContainers();}else if(page==="network")loadTailscale();else if(page==="homeassistant")loadHomeAssistant();else if(page==="media"){loadJellyfinNowPlaying();loadTeamSpeakStatus();loadTeamSpeakBot();}else if(page==="infrastructure")loadInfrastructureStatus();},20000);
+    window.setInterval(()=>{const page=document.querySelector(".page-tab.active")?.dataset.pageTarget;if(page==="docker"){loadStacks();loadDockerContainers();}else if(page==="network")loadTailscale();else if(page==="homeassistant")loadHomeAssistant();else if(page==="media"){loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();loadTeamSpeakBot();}else if(page==="infrastructure")loadInfrastructureStatus();},20000);
 });

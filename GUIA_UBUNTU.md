@@ -228,16 +228,3 @@ python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
 
 Deja la terminal abierta. Si el puerto 8001 ya está ocupado, detén primero el Uvicorn anterior con `Ctrl+C`. Luego abre en la tablet `http://192.168.1.8:8001` y recarga la página. Las integraciones aparecen en su página incluso si aún no se configuraron; el mensaje de cada tarjeta indica lo que falta.
-
-### Comprobar el bot de TeamSpeak
-
-El token que entrega `!api token` tiene el formato `UID:TOKEN`. Pon la parte anterior a `:` en `TS3AUDIOBOT_USER` y la parte posterior en `TS3AUDIOBOT_TOKEN`. Asegúrate de que la Web API esté activada (`[web.api] enabled = true` en la configuración del bot), y que el puerto 58913 esté publicado en el host si corre en Docker. El identificador suele ser `0`; si no, consulta `!bot list` en el chat del bot.
-
-Con las variables definidas en la misma terminal, prueba primero la API desde Ubuntu:
-
-```bash
-curl --silent --show-error --user "$TS3AUDIOBOT_USER:$TS3AUDIOBOT_TOKEN" \
-  "http://127.0.0.1:58913/api/bot/use/$TS3AUDIOBOT_BOT_ID/(/song)"
-```
-
-La tarjeta del panel muestra el error que devuelva la API. Si dice `MissingContext`, verifica que el ID señale un bot activo y que el usuario/UID y token se hayan separado correctamente. TS3AudioBot expone comandos como `song`, `pause`, `play`, `next`, `previous` y `stop` mediante su API autenticada.
