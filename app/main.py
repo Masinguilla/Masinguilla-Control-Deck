@@ -268,6 +268,12 @@ def get_teamspeak_status():
             and client.get("client_unique_identifier") not in excluded_uids
             and client.get("client_nickname", "").casefold() not in excluded_names
         ]
+        excluded_clients = [
+            {"nickname": client.get("client_nickname", "")}
+            for client in voice_clients
+            if client.get("client_unique_identifier") in excluded_uids
+            or client.get("client_nickname", "").casefold() in excluded_names
+        ]
         user_count = len(filtered_clients)
         server_info = {}
         for item in server_response.replace("\n", " ").split():
@@ -279,6 +285,7 @@ def get_teamspeak_status():
             "clients": user_count,
             "max_clients": int(server_info.get("virtualserver_maxclients", "0")),
             "server_name": server_info.get("virtualserver_name", "TeamSpeak 3"),
+            "excluded_clients": excluded_clients,
         }
     except (OSError, RuntimeError, ValueError) as error:
         return {"available": False, "message": f"No se pudo consultar TeamSpeak: {error}"}
@@ -561,6 +568,50 @@ def navidrome_random():
     response = _navidrome_json("getRandomSongs", {"size": 20})
     songs = response.get("randomSongs", {}).get("song", [])
     return {"songs": [{key: song.get(key) for key in ("id", "title", "artist", "album", "coverArt", "duration")} for song in songs]}
+
+
+@app.get("/api/navidrome/now-playing", dependencies=[Depends(require_dashboard_login)])
+def navidrome_now_playing():
+    response = _navidrome_json("getNowPlaying")
+    songs = response.get("nowPlaying", {}).get("entry", [])
+    if isinstance(songs, dict):
+        songs = [songs]
+    return {"sessions": [{key: song.get(key) for key in ("id", "title", "artist", "album", "username", "playerName", "minutesAgo", "coverArt")} for song in songs]}
+
+
+@app.get("/api/jellyfin/now-playing", dependencies=[Depends(require_dashboard_login)])
+def jellyfin_now_playing():
+    base_url = os.getenv("JELLYFIN_URL", "").rstrip("/")
+    api_key = os.getenv("JELLYFIN_API_KEY", "")
+    if not base_url or not api_key:
+        return {"configured": False, "message": "Configura JELLYFIN_URL y JELLYFIN_API_KEY en el servidor."}
+    request = Request(base_url + "/Sessions", headers={"X-Emby-Token": api_key, "Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=7) as upstream:
+            sessions = json.loads(upstream.read().decode("utf-8"))
+        playing = []
+        for session in sessions:
+            item = session.get("NowPlayingItem")
+            if not item:
+                continue
+            play_state = session.get("PlayState") or {}
+            ticks = item.get("RunTimeTicks") or 0
+            playing.append({
+                "title": item.get("Name", "Contenido"),
+                "series": item.get("SeriesName", ""),
+                "user": session.get("UserName", ""),
+                "device": session.get("DeviceName", ""),
+                "paused": bool(play_state.get("IsPaused", False)),
+                "position_seconds": int((play_state.get("PositionTicks") or 0) / 10_000_000),
+                "duration_seconds": int(ticks / 10_000_000),
+                "item_type": item.get("Type", ""),
+            })
+        return {"configured": True, "available": True, "sessions": playing}
+    except HTTPError as error:
+        message = "Jellyfin rechazó la API key." if error.code in {401, 403} else "Jellyfin devolvió un error al consultar las sesiones."
+        return {"configured": True, "available": False, "message": message}
+    except (URLError, TimeoutError, ValueError) as error:
+        return {"configured": True, "available": False, "message": "No se pudo conectar con Jellyfin desde Ubuntu: " + str(error)}
 
 
 @app.post("/api/navidrome/stream-ticket", dependencies=[Depends(require_dashboard_login)])

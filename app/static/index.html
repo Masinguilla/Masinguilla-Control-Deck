@@ -23,7 +23,7 @@
     =========================================== -->
 
     <meta name="theme-color" content="#0b1018">
-    <link rel="stylesheet" href="/style.css?v=20261215c">
+    <link rel="stylesheet" href="/style.css?v=20261215d">
 
 </head>
 
@@ -100,11 +100,108 @@
     <main class="dashboard">
 
         <nav class="page-tabs" aria-label="Páginas del panel">
-            <button class="page-tab active" data-page-target="home">Inicio</button>
-            <button class="page-tab" data-page-target="docker">Docker</button>
-            <button class="page-tab" data-page-target="homeassistant">Casa</button>
-            <button class="page-tab" data-page-target="network">Red</button>
+            <button class="page-tab active" data-page-target="home"><span>⌂</span>Inicio</button>
+            <button class="page-tab" data-page-target="clock"><span>◷</span>Reloj</button>
+            <button class="page-tab" data-page-target="docker"><span>▦</span>Docker</button>
+            <button class="page-tab" data-page-target="homeassistant"><span>⌂</span>Casa</button>
+            <button class="page-tab" data-page-target="media"><span>♫</span>Multimedia</button>
+            <button class="page-tab" data-page-target="nextcloud"><span>☁</span>Nextcloud</button>
+            <button class="page-tab" data-page-target="infrastructure"><span>⌘</span>DNS / Proxy</button>
+            <button class="page-tab" data-page-target="network"><span>⌁</span>Tailscale</button>
+            <button class="page-tab" data-page-target="planner"><span>▣</span>Agenda</button>
         </nav>
+
+        <div class="page-swipe-toolbar" aria-label="Controles de página">
+            <button id="page-previous" type="button" aria-label="Página anterior">‹</button>
+            <div id="page-dots" class="page-dots"></div>
+            <span id="page-counter">1 / 9</span>
+            <button id="page-next" type="button" aria-label="Página siguiente">›</button>
+        </div>
+
+        <div id="page-viewport" class="page-viewport" tabindex="0" aria-label="Panel. Desliza hacia los lados para cambiar de página.">
+            <div id="page-track" class="page-track">
+                <section id="slide-home" class="swipe-page" data-slide-page="home">
+                    <div class="swipe-page-content" id="page-content-home"></div>
+                </section>
+                <section id="slide-clock" class="swipe-page" data-slide-page="clock">
+                    <header class="swipe-page-heading"><p class="eyebrow">HORA Y HERRAMIENTAS</p><h2>Reloj</h2><p>Hora local, alarma, cronómetro y temporizador.</p></header>
+                    <div class="swipe-page-content clock-page-content" id="page-content-clock">
+                        <article class="analog-clock-card smart-widget" data-widget-id="analogclock">
+                            <span class="panel-label">RELOJ ANALÓGICO</span>
+                            <div id="analog-clock" class="analog-clock" role="img" aria-label="Reloj analógico">
+                                <span class="clock-mark mark-12">12</span><span class="clock-mark mark-3">3</span><span class="clock-mark mark-6">6</span><span class="clock-mark mark-9">9</span>
+                                <i id="analog-hour-hand" class="clock-hand hour-hand"></i><i id="analog-minute-hand" class="clock-hand minute-hand"></i><i id="analog-second-hand" class="clock-hand second-hand"></i><b class="clock-pin"></b>
+                            </div>
+                        </article>
+                        <article class="smart-widget alarm-widget" data-widget-id="alarm">
+                            <div class="smart-widget-title"><span class="panel-label">DESPERTADOR</span><span class="widget-icon">⏰</span></div>
+                            <h3>Alarma diaria</h3>
+                            <div class="alarm-form"><input id="alarm-time" type="time" value="07:00"><button id="alarm-toggle" type="button">Activar alarma</button></div>
+                            <p id="alarm-status" class="widget-subtle">Alarma desactivada</p>
+                        </article>
+                    </div>
+                </section>
+                <section id="slide-docker" class="swipe-page" data-slide-page="docker"><div class="swipe-page-content" id="page-content-docker"></div></section>
+                <section id="slide-homeassistant" class="swipe-page" data-slide-page="homeassistant"><div class="swipe-page-content" id="page-content-homeassistant"></div></section>
+                <section id="slide-media" class="swipe-page" data-slide-page="media">
+                    <header class="swipe-page-heading"><p class="eyebrow">REPRODUCCIÓN EN EL SERVIDOR</p><h2>Multimedia</h2><p>Navidrome, TeamSpeak y contenido que se reproduce en Jellyfin.</p></header>
+                    <div class="swipe-page-content" id="page-content-media">
+                        <div class="media-status-grid">
+                            <article class="smart-widget jellyfin-now-playing" data-widget-id="jellyfin">
+                                <div class="smart-widget-title"><span class="panel-label">JELLYFIN · AHORA</span><button id="jellyfin-refresh" class="quiet-button" type="button">Actualizar</button></div>
+                                <h3 id="jellyfin-title">Buscando reproducción…</h3><p id="jellyfin-detail" class="widget-subtle"></p>
+                            </article>
+                            <article class="smart-widget media-teamspeak-card" data-widget-id="teamspeak">
+                                <div class="smart-widget-title"><span class="panel-label">TEAMSPEAK 3 · BOT</span><span class="widget-icon">◉</span></div>
+                                <h3 id="media-teamspeak-title">Comprobando el bot…</h3><p id="media-teamspeak-detail" class="widget-subtle"></p>
+                            </article>
+                        </div>
+                    </div>
+                </section>
+                <section id="slide-nextcloud" class="swipe-page" data-slide-page="nextcloud">
+                    <header class="swipe-page-heading"><p class="eyebrow">ARCHIVOS Y COLABORACIÓN</p><h2>Nextcloud</h2><p>Acceso rápido a tu nube personal.</p></header>
+                    <div class="swipe-page-content" id="page-content-nextcloud">
+                        <article class="smart-widget service-link-card" data-widget-id="nextcloud">
+                            <span class="panel-label">TU NUBE</span><h3>Conectar Nextcloud</h3>
+                            <label for="nextcloud-url">Dirección de Nextcloud</label>
+                            <div class="service-url-form"><input id="nextcloud-url" type="url" placeholder="http://192.168.1.8:8080"><button id="save-nextcloud-url" type="button">Guardar</button></div>
+                            <p id="nextcloud-status" class="widget-subtle">Guarda la dirección para abrir tu nube.</p>
+                            <a id="nextcloud-open" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir Nextcloud ↗</a>
+                        </article>
+                    </div>
+                </section>
+                <section id="slide-infrastructure" class="swipe-page" data-slide-page="infrastructure">
+                    <header class="swipe-page-heading"><p class="eyebrow">SERVICIOS DE RED</p><h2>DNS y proxy inverso</h2><p>Accesos de administración para tus servicios de red.</p></header>
+                    <div class="swipe-page-content infra-link-grid" id="page-content-infrastructure">
+                        <article class="smart-widget service-link-card" data-widget-id="dns">
+                            <span class="panel-label">DNS</span><h3>Administrador DNS</h3><label for="dns-url">Dirección de Pi-hole, AdGuard u otro DNS</label>
+                            <div class="service-url-form"><input id="dns-url" type="url" placeholder="http://192.168.1.8:3000"><button id="save-dns-url" type="button">Guardar</button></div>
+                            <a id="dns-open" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir DNS ↗</a>
+                        </article>
+                        <article class="smart-widget service-link-card" data-widget-id="reverseproxy">
+                            <span class="panel-label">PROXY INVERSO</span><h3>Administrador del proxy</h3><label for="proxy-url">Dirección de Nginx Proxy Manager, Traefik u otro</label>
+                            <div class="service-url-form"><input id="proxy-url" type="url" placeholder="http://192.168.1.8:81"><button id="save-proxy-url" type="button">Guardar</button></div>
+                            <a id="proxy-open" class="widget-link hidden" href="#" target="_blank" rel="noopener">Abrir proxy ↗</a>
+                        </article>
+                    </div>
+                </section>
+                <section id="slide-network" class="swipe-page" data-slide-page="network"><div class="swipe-page-content" id="page-content-network"></div></section>
+                <section id="slide-planner" class="swipe-page" data-slide-page="planner">
+                    <header class="swipe-page-heading"><p class="eyebrow">PLANIFICACIÓN PERSONAL</p><h2>Calendario y notas</h2><p>Selecciona un día y guarda una nota para esa fecha.</p></header>
+                    <div class="swipe-page-content planner-layout" id="page-content-planner">
+                        <article class="smart-widget calendar-card" data-widget-id="calendar">
+                            <div class="calendar-heading"><button id="calendar-prev" type="button" aria-label="Mes anterior">‹</button><h3 id="calendar-month">Calendario</h3><button id="calendar-next" type="button" aria-label="Mes siguiente">›</button></div>
+                            <div class="calendar-grid" id="calendar-grid"></div>
+                        </article>
+                        <article class="smart-widget notes-card" data-widget-id="notes">
+                            <span class="panel-label">NOTA DEL DÍA</span><h3 id="selected-date-label">Selecciona una fecha</h3>
+                            <textarea id="calendar-note" rows="8" placeholder="Escribe aquí una cita, recordatorio o nota…"></textarea>
+                            <button id="save-calendar-note" type="button" class="catalog-button">Guardar nota</button><p id="calendar-note-status" class="widget-subtle"></p>
+                        </article>
+                    </div>
+                </section>
+            </div>
+        </div>
 
         <!-- --------------------------------------
              4.1 BIENVENIDA
@@ -260,6 +357,7 @@
                 <div><p class="eyebrow">TU BIBLIOTECA</p><h2>Navidrome</h2></div>
                 <span id="music-status">Conectando…</span>
             </div>
+            <div id="navidrome-server-playing" class="navidrome-now-playing">Consultando otros reproductores…</div>
             <div class="music-player-card">
                 <div class="music-now-playing">
                     <div class="music-artwork"><img id="music-cover" alt="Portada del álbum" hidden></div>
@@ -651,7 +749,7 @@
          6. JAVASCRIPT PRINCIPAL
     =========================================== -->
 
-    <script src="/app.js?v=20261215c"></script>
+    <script src="/app.js?v=20261215d"></script>
 
 </body>
 

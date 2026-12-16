@@ -356,13 +356,11 @@ function loadShortcuts() {
             button.addEventListener("click", () => document.getElementById("music-search-input").focus());
         } else if (shortcut.action === "refresh") {
             button.addEventListener("click", () => {
-                loadSystemMetrics(); loadWidgets();
+                loadSystemMetrics();
                 loadAlerts(); loadStacks(); loadTailscale(); loadHomeAssistant(); loadTeamSpeakStatus();
             });
         } else if (shortcut.action === "teamspeak") {
-            button.addEventListener("click", () => {
-                document.querySelector(".teamspeak-card").scrollIntoView({ behavior: "smooth", block: "center" });
-            });
+            button.addEventListener("click", () => window.setDashboardPage?.("media"));
         }
 
         card.appendChild(title);
@@ -499,6 +497,11 @@ function updateClock() {
     document.getElementById("clock-date").textContent = dateText;
     document.getElementById("widget-clock-time").textContent = timeText;
     document.getElementById("widget-clock-date").textContent = dateText;
+    const hour=now.getHours()%12,minute=now.getMinutes(),second=now.getSeconds();
+    const hourHand=document.getElementById("analog-hour-hand"),minuteHand=document.getElementById("analog-minute-hand"),secondHand=document.getElementById("analog-second-hand");
+    if(hourHand)hourHand.style.transform=`translateX(-50%) rotate(${hour*30+minute*.5}deg)`;
+    if(minuteHand)minuteHand.style.transform=`translateX(-50%) rotate(${minute*6+second*.1}deg)`;
+    if(secondHand)secondHand.style.transform=`translateX(-50%) rotate(${second*6}deg)`;
 }
 
 async function loadTeamSpeakStatus() {
@@ -511,8 +514,8 @@ async function loadTeamSpeakStatus() {
             document.getElementById("teamspeak-count").textContent = "—";
             document.getElementById("teamspeak-detail").textContent = status.message;
             document.getElementById("teamspeak-updated").textContent = "";
-            document.getElementById("smart-teamspeak-count").textContent = "—";
-            document.getElementById("smart-teamspeak-detail").textContent = status.message;
+            document.getElementById("media-teamspeak-title").textContent = "TeamSpeak no disponible";
+            document.getElementById("media-teamspeak-detail").textContent = status.message;
             card.classList.add("is-offline");
             return;
         }
@@ -523,43 +526,112 @@ async function loadTeamSpeakStatus() {
             status.server_name + (status.max_clients ? " · " + status.max_clients + " plazas" : "");
         document.getElementById("teamspeak-updated").textContent =
             "Actualizado " + new Date().toLocaleTimeString();
-        document.getElementById("smart-teamspeak-count").textContent = status.clients;
-        document.getElementById("smart-teamspeak-detail").textContent = status.server_name;
+        const bot=status.excluded_clients||[];
+        document.getElementById("media-teamspeak-title").textContent=bot.length?"Bot de música conectado":"Bot de música desconectado";
+        document.getElementById("media-teamspeak-detail").textContent=bot.length?bot.map(client=>client.nickname).join(" · ")+" · Usuarios de voz: "+status.clients:"El contador requiere configurar el apodo/UID del bot en el servidor.";
         card.classList.remove("is-offline");
     } catch (error) {
         document.getElementById("teamspeak-count").textContent = "—";
         document.getElementById("teamspeak-detail").textContent = error.message;
-        document.getElementById("smart-teamspeak-count").textContent = "—";
-        document.getElementById("smart-teamspeak-detail").textContent = error.message;
+        document.getElementById("media-teamspeak-title").textContent="TeamSpeak no disponible";
+        document.getElementById("media-teamspeak-detail").textContent=error.message;
         card.classList.add("is-offline");
     }
 }
 
+async function loadNavidromeNowPlaying() {
+    const target=document.getElementById("navidrome-server-playing");if(!target)return;
+    try {
+        const response=await apiFetch("/api/navidrome/now-playing");const data=await response.json();
+        if(!response.ok)throw new Error(data.detail||"No se pudo leer la reproducción de Navidrome.");
+        target.replaceChildren();
+        if(!data.sessions?.length){target.textContent="No hay reproducción activa en otros clientes.";return;}
+        data.sessions.forEach(item=>{const line=document.createElement("p");line.textContent=`${item.title||"Canción"} · ${item.artist||""} · ${item.playerName||item.username||"Dispositivo"}`;target.appendChild(line);});
+    } catch(error){target.textContent=error.message;}
+}
+
+async function loadJellyfinNowPlaying() {
+    try {
+        const response=await apiFetch("/api/jellyfin/now-playing");const data=await response.json();
+        const title=document.getElementById("jellyfin-title"),detail=document.getElementById("jellyfin-detail");
+        if(!response.ok||data.available===false){title.textContent="Jellyfin no disponible";detail.textContent=data.message||data.detail||"Revisa la conexión.";return;}
+        if(!data.configured){title.textContent="Configura Jellyfin";detail.textContent=data.message;return;}
+        if(!data.sessions.length){title.textContent="Nada se está reproduciendo";detail.textContent="Cuando Jellyfin reproduzca una película o episodio aparecerá aquí.";return;}
+        title.textContent=data.sessions.map(item=>item.title).join(" · ");
+        detail.textContent=data.sessions.map(item=>`${item.user||"Usuario"} · ${item.device||"Dispositivo"}${item.paused?" · En pausa":" · Reproduciendo"}${item.series?" · "+item.series:""}`).join("\n");
+    }catch(error){document.getElementById("jellyfin-title").textContent="Jellyfin no disponible";document.getElementById("jellyfin-detail").textContent=error.message;}
+}
+
 const smartWidgets = [
-    ["clock", "Hora"], ["tasks", "Tareas"], ["weather", "Clima"],
-    ["alerts", "Alertas"], ["stopwatch", "Cronómetro"], ["timer", "Temporizador"],
-    ["homeassistant", "Home Assistant"], ["teamspeak", "TeamSpeak"],
-    ["dockerstacks", "Stacks Docker"], ["tailscale", "Dispositivos Tailscale"],
-    ["navidrome", "Reproductor Navidrome"]
+    ["clock", "Reloj digital"], ["analogclock", "Reloj analógico"], ["alarm", "Alarma"],
+    ["stopwatch", "Cronómetro"], ["timer", "Temporizador"], ["tasks", "Tareas"],
+    ["weather", "Clima"], ["alerts", "Alertas"], ["homeassistant", "Home Assistant"],
+    ["teamspeak", "TeamSpeak"], ["dockerstacks", "Stacks Docker"], ["tailscale", "Tailscale"],
+    ["navidrome", "Navidrome"], ["jellyfin", "Jellyfin"], ["nextcloud", "Nextcloud"],
+    ["dns", "DNS"], ["reverseproxy", "Proxy inverso"], ["calendar", "Calendario"], ["notes", "Notas"]
 ];
 const widgetVisibilityKey = "masinguilla-widget-visibility";
 
 function setupPagesAndWidgetCatalog() {
+    const pageOrder=["home","clock","docker","homeassistant","media","nextcloud","infrastructure","network","planner"];
+    const pageNames={home:"Inicio",clock:"Reloj",docker:"Docker",homeassistant:"Casa",media:"Multimedia",nextcloud:"Nextcloud",infrastructure:"DNS y proxy inverso",network:"Tailscale",planner:"Calendario y notas"};
+    const contentFor=page=>document.getElementById("page-content-"+page);
+    function move(selector,page){const node=document.querySelector(selector);if(node)contentFor(page).appendChild(node);return node;}
+
+    move(".welcome","home"); move(".shortcuts-section","home"); move(".monitor-section","home");
+    const widgetSection=document.querySelector(".smart-widgets-section");
+    const widgetHeading=widgetSection?.querySelector(".smart-widgets-heading");
+    const sourceGrid=widgetSection?.querySelector(".smart-widget-grid");
+    if(widgetHeading)contentFor("home").appendChild(widgetHeading);
+    const widgetPage={clock:"clock",analogclock:"clock",alarm:"clock",stopwatch:"clock",timer:"clock",tasks:"home",weather:"home",alerts:"home",dockerstacks:"docker",tailscale:"network",homeassistant:"homeassistant"};
+    const grids={};
+    for(const [id,page] of Object.entries(widgetPage)){
+        const widget=sourceGrid?.querySelector(`[data-widget-id="${id}"]`);if(!widget)continue;
+        if(!grids[page]){grids[page]=document.createElement("div");grids[page].className="smart-widget-grid page-widget-grid";contentFor(page).appendChild(grids[page]);}
+        grids[page].appendChild(widget);
+    }
+    if(widgetSection)widgetSection.remove();
+    move("#docker-page","docker"); move("#homeassistant-page","homeassistant"); move("#network-page","network");
+    move(".music-section","media");
+    document.querySelector('.smart-widget[data-widget-id="teamspeak"]')?.remove();
+    const tsCard=document.querySelector(".teamspeak-card");
+    if(tsCard)document.querySelector(".media-status-grid").appendChild(tsCard);
+    ["docker-page","homeassistant-page","network-page"].forEach(id=>{const section=document.getElementById(id);if(section){section.hidden=false;section.classList.remove("hidden","content-page");}});
+    const metricModal=document.getElementById("metric-detail-modal");if(metricModal)document.querySelector(".dashboard").appendChild(metricModal);
+    const picker=document.getElementById("widget-picker-modal");if(picker)document.querySelector(".dashboard").appendChild(picker);
+    [".widgets-section",".overview","#widget-modal","#docker-modal"].forEach(selector=>document.querySelector(selector)?.remove());
+
     const pageButtons = [...document.querySelectorAll("[data-page-target]")];
+    const viewport=document.getElementById("page-viewport");
+    const pages=[...document.querySelectorAll("[data-slide-page]")];
+    const dots=document.getElementById("page-dots");
+    dots.replaceChildren();
+    pages.forEach((page,index)=>{const dot=document.createElement("button");dot.type="button";dot.className="page-dot";dot.setAttribute("aria-label",`Ir a ${pageNames[page.dataset.slidePage]}`);dot.addEventListener("click",()=>selectPage(page.dataset.slidePage));dots.appendChild(dot);});
+    function updateCurrentPage(){
+        const index=Math.max(0,Math.min(pages.length-1,Math.round(viewport.scrollLeft/Math.max(1,viewport.clientWidth))));
+        const page=pages[index];if(!page)return;
+        const pageName=page.dataset.slidePage;
+        pageButtons.forEach(button=>{const active=button.dataset.pageTarget===pageName;button.classList.toggle("active",active);button.setAttribute("aria-current",active?"page":"false");});
+        [...dots.children].forEach((dot,dotIndex)=>dot.classList.toggle("active",dotIndex===index));
+        document.getElementById("page-counter").textContent=`${index+1} / ${pages.length}`;
+        localStorage.setItem("masinguilla-active-page",pageName);
+    }
     function selectPage(page) {
-        document.querySelectorAll("[data-view]").forEach(view => {
-            const isHidden = view.dataset.view !== page;
-            view.hidden = isHidden;
-            view.classList.toggle("hidden", isHidden);
-        });
-        pageButtons.forEach(button => button.classList.toggle("active", button.dataset.pageTarget === page));
+        const target=pages.find(item=>item.dataset.slidePage===page);if(!target)return;
+        viewport.scrollTo({left:target.offsetLeft,behavior:"smooth"});
         if (page === "docker") loadStacks();
         if (page === "network") loadTailscale();
         if (page === "homeassistant") loadHomeAssistant();
+        if (page === "media") {loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();}
     }
     window.setDashboardPage = selectPage;
     pageButtons.forEach(button => button.addEventListener("click", () => selectPage(button.dataset.pageTarget)));
     document.querySelectorAll("[data-open-page]").forEach(button => button.addEventListener("click", () => selectPage(button.dataset.openPage)));
+    document.getElementById("page-previous").addEventListener("click",()=>{const i=pages.findIndex(page=>page.dataset.slidePage===document.querySelector(".page-tab.active")?.dataset.pageTarget);selectPage(pageOrder[Math.max(0,i-1)]);});
+    document.getElementById("page-next").addEventListener("click",()=>{const i=pages.findIndex(page=>page.dataset.slidePage===document.querySelector(".page-tab.active")?.dataset.pageTarget);selectPage(pageOrder[Math.min(pageOrder.length-1,i+1)]);});
+    viewport.addEventListener("scroll",()=>window.requestAnimationFrame(updateCurrentPage),{passive:true});
+    window.addEventListener("resize",updateCurrentPage);
+    document.addEventListener("keydown",event=>{if(!["ArrowLeft","ArrowRight"].includes(event.key)||event.target.closest("input,textarea,select,button,a,[contenteditable=true]"))return;const i=pageOrder.indexOf(document.querySelector(".page-tab.active")?.dataset.pageTarget);const next=i+(event.key==="ArrowRight"?1:-1);if(pageOrder[next])selectPage(pageOrder[next]);});
 
     let visibility = {};
     try { visibility = JSON.parse(localStorage.getItem(widgetVisibilityKey) || "{}"); } catch (_) { visibility = {}; }
@@ -596,6 +668,9 @@ function setupPagesAndWidgetCatalog() {
     document.getElementById("close-widget-picker").addEventListener("click", () => {
         document.getElementById("widget-picker-modal").classList.add("hidden");
     });
+    const savedPage=localStorage.getItem("masinguilla-active-page");
+    if(savedPage&&pageOrder.includes(savedPage))selectPage(savedPage);else updateCurrentPage();
+    document.getElementById("jellyfin-refresh").addEventListener("click",loadJellyfinNowPlaying);
 }
 
 async function loadTasks() {
@@ -879,6 +954,15 @@ function setupTimers() {
         if(!alarmContext) return;
         [0,0.35,0.7].forEach(delay=>{const oscillator=alarmContext.createOscillator(),gain=alarmContext.createGain();oscillator.frequency.value=880;gain.gain.setValueAtTime(0.0001,alarmContext.currentTime+delay);gain.gain.exponentialRampToValueAtTime(0.16,alarmContext.currentTime+delay+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,alarmContext.currentTime+delay+0.2);oscillator.connect(gain);gain.connect(alarmContext.destination);oscillator.start(alarmContext.currentTime+delay);oscillator.stop(alarmContext.currentTime+delay+0.22);});
     };
+    const alarmTime=document.getElementById("alarm-time"), alarmToggle=document.getElementById("alarm-toggle"), alarmStatus=document.getElementById("alarm-status");
+    let dailyAlarmTime=localStorage.getItem("masinguilla-daily-alarm-time")||"07:00";
+    let dailyAlarmEnabled=localStorage.getItem("masinguilla-daily-alarm-enabled")==="true";
+    let lastAlarmDate=localStorage.getItem("masinguilla-daily-alarm-last")||"";
+    alarmTime.value=dailyAlarmTime;
+    const renderAlarm=()=>{alarmToggle.textContent=dailyAlarmEnabled?"Desactivar alarma":"Activar alarma";alarmStatus.textContent=dailyAlarmEnabled?`Alarma diaria activa a las ${dailyAlarmTime}. Deja esta página abierta para que suene.`:"Alarma desactivada.";};
+    alarmTime.addEventListener("change",()=>{dailyAlarmTime=alarmTime.value;localStorage.setItem("masinguilla-daily-alarm-time",dailyAlarmTime);renderAlarm();});
+    alarmToggle.addEventListener("click",async()=>{dailyAlarmEnabled=!dailyAlarmEnabled;if(dailyAlarmEnabled){dailyAlarmTime=alarmTime.value||"07:00";localStorage.setItem("masinguilla-daily-alarm-time",dailyAlarmTime);if(!alarmContext&&window.AudioContext)alarmContext=new AudioContext();if(alarmContext?.state==="suspended")await alarmContext.resume();}localStorage.setItem("masinguilla-daily-alarm-enabled",String(dailyAlarmEnabled));renderAlarm();});
+    renderAlarm();
     const renderTimer=()=>{
         const total=endAt?Math.max(0,Math.ceil((endAt-Date.now())/1000)):(finished?0:(savedRemaining!==null?remaining:configuredSeconds()));
         timerDisplay.textContent=formatTimer(total);
@@ -893,7 +977,24 @@ function setupTimers() {
     });
     document.getElementById("timer-reset").addEventListener("click",()=>{endAt=0;remaining=0;savedRemaining=null;finished=false;localStorage.removeItem("masinguilla-timer-end");localStorage.removeItem("masinguilla-timer-remaining");timerToggle.disabled=false;timerToggle.textContent="Iniciar";timerDisplay.classList.remove("timer-finished");renderTimer();});
     if(endAt) timerToggle.textContent="Pausar"; else if(savedRemaining!==null) timerToggle.textContent="Continuar";
-    renderWatch();renderTimer();window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();},250);
+    const checkDailyAlarm=()=>{if(!dailyAlarmEnabled)return;const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;if(`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`===dailyAlarmTime&&lastAlarmDate!==today){lastAlarmDate=today;localStorage.setItem("masinguilla-daily-alarm-last",today);alarmStatus.textContent=`Alarma sonando · ${dailyAlarmTime}`;playTimerAlarm();}};
+    renderWatch();renderTimer();window.setInterval(()=>{if(watchRunning)renderWatch();renderTimer();checkDailyAlarm();},250);
+}
+
+function localDateKey(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;}
+
+function setupCalendar(){
+    const grid=document.getElementById("calendar-grid"), monthLabel=document.getElementById("calendar-month"), note=document.getElementById("calendar-note"), selectedLabel=document.getElementById("selected-date-label"), status=document.getElementById("calendar-note-status");
+    if(!grid)return;
+    let shown=new Date();shown.setDate(1);let selected=localDateKey(new Date());
+    let notes={};try{notes=JSON.parse(localStorage.getItem("masinguilla-calendar-notes")||"{}");}catch(_){notes={};}
+    const render=()=>{grid.replaceChildren();monthLabel.textContent=shown.toLocaleDateString("es-ES",{month:"long",year:"numeric"});["L","M","X","J","V","S","D"].forEach(day=>{const cell=document.createElement("span");cell.className="calendar-weekday";cell.textContent=day;grid.appendChild(cell);});const offset=(shown.getDay()+6)%7;const count=new Date(shown.getFullYear(),shown.getMonth()+1,0).getDate();for(let i=0;i<offset;i++){const blank=document.createElement("span");blank.className="calendar-day empty";grid.appendChild(blank);}for(let day=1;day<=count;day++){const date=new Date(shown.getFullYear(),shown.getMonth(),day),key=localDateKey(date),button=document.createElement("button");button.type="button";button.className="calendar-day";button.textContent=String(day);button.classList.toggle("selected",key===selected);button.classList.toggle("today",key===localDateKey(new Date()));button.classList.toggle("has-note",Boolean(notes[key]));button.setAttribute("aria-label",date.toLocaleDateString("es-ES",{dateStyle:"full"}));button.addEventListener("click",()=>{selected=key;note.value=notes[key]||"";selectedLabel.textContent=date.toLocaleDateString("es-ES",{dateStyle:"full"});status.textContent=notes[key]?"Hay una nota guardada para este día.":"";render();});grid.appendChild(button);}const date=new Date(`${selected}T12:00:00`);selectedLabel.textContent=date.toLocaleDateString("es-ES",{dateStyle:"full"});note.value=notes[selected]||"";};
+    document.getElementById("calendar-prev").addEventListener("click",()=>{shown.setMonth(shown.getMonth()-1);selected=localDateKey(shown);render();});document.getElementById("calendar-next").addEventListener("click",()=>{shown.setMonth(shown.getMonth()+1);selected=localDateKey(shown);render();});
+    document.getElementById("save-calendar-note").addEventListener("click",()=>{const value=note.value.trim();if(value)notes[selected]=value;else delete notes[selected];localStorage.setItem("masinguilla-calendar-notes",JSON.stringify(notes));status.textContent=value?"Nota guardada en este navegador.":"Nota eliminada.";render();});render();
+}
+
+function setupServiceLinks(){
+    [["nextcloud","Nextcloud"],["dns","DNS"],["proxy","proxy inverso"]].forEach(([key,label])=>{const input=document.getElementById(`${key}-url`),save=document.getElementById(`save-${key}-url`),link=document.getElementById(`${key}-open`),status=document.getElementById(`${key}-status`);const storageKey=`masinguilla-service-url-${key}`;const stored=localStorage.getItem(storageKey);if(stored)input.value=stored;const refresh=()=>{const value=input.value.trim();if(!value){link.classList.add("hidden");if(status)status.textContent=`Guarda la dirección de ${label} para abrirlo.`;return;}link.href=value;link.classList.remove("hidden");if(status)status.textContent=`Dirección guardada. Pulsa «Abrir ${label}» para entrar.`;};save.addEventListener("click",()=>{const value=input.value.trim();try{const parsed=new URL(value);if(!["http:","https:"].includes(parsed.protocol))throw new Error();localStorage.setItem(storageKey,parsed.href.replace(/\/$/,""));input.value=parsed.href.replace(/\/$/,"");refresh();}catch(_){if(status)status.textContent="Escribe una dirección completa, por ejemplo http://192.168.1.8:8080";}});input.addEventListener("change",refresh);refresh();});
 }
 
 function openMetricDetail(metric) {
@@ -1047,17 +1148,16 @@ document.addEventListener("DOMContentLoaded", () => {
     console.log("Masinguilla Control Deck iniciado.");
 
     setupLogin();
-    loadWidgets();
+    setupPagesAndWidgetCatalog();
     loadShortcuts();
 
     setupEditMode();
-    setupWidgetModal();
-    setupDockerModal();
     setupMetricDetails();
-    setupPagesAndWidgetCatalog();
     setupTasks();
     setupWeather();
     setupTimers();
+    setupCalendar();
+    setupServiceLinks();
     setupMusicPlayer();
     document.getElementById("refresh-stacks").addEventListener("click",loadStacks);
     loadAlerts();
@@ -1066,27 +1166,11 @@ document.addEventListener("DOMContentLoaded", () => {
     window.setInterval(loadHomeAssistant, 30000);
     loadStacks();
     loadTailscale();
-    const welcome = document.querySelector(".welcome");
-    const shortcuts = document.querySelector(".shortcuts-section");
-    welcome.insertAdjacentElement("afterend", shortcuts);
-
     updateClock();
     window.setInterval(updateClock, 1000);
     loadSystemMetrics();
     window.setInterval(loadSystemMetrics, 2000);
     loadTeamSpeakStatus();
     window.setInterval(loadTeamSpeakStatus, 15000);
-    window.setInterval(() => {
-        const dockerModal = document.getElementById("docker-modal");
-        if (dockerModal && !dockerModal.classList.contains("hidden")) {
-            loadDockerContainers();
-        }
-    }, 5000);
-});
-console.log("DESPUÉS DE LAS FUNCIONES:", {
-    loadWidgets: typeof loadWidgets,
-    loadShortcuts: typeof loadShortcuts,
-    setupEditMode: typeof setupEditMode,
-    setupWidgetModal: typeof setupWidgetModal,
-    setupDockerModal: typeof setupDockerModal
+    window.setInterval(()=>{if(document.querySelector('.page-tab.active')?.dataset.pageTarget==="media"){loadJellyfinNowPlaying();loadNavidromeNowPlaying();loadTeamSpeakStatus();}},20000);
 });
